@@ -499,7 +499,7 @@ export function TabPedidosProveedor({ proveedores }: TabPedidosProveedorProps) {
               overflowX: 'auto'
             }}
           >
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <table className="tabla-delimitada">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-principal)', borderBottom: '1px solid var(--borde-input)' }}>
                   <th style={{ padding: '12px 14px', width: '42px', textAlign: 'center' }}>

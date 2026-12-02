@@ -275,7 +275,7 @@ export function ModalHistorialMovimientos({
               )}
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
+            <table className="tabla-delimitada" style={{ fontSize: '0.85rem' }}>
               <thead>
                 <tr style={{
                   position: 'sticky',

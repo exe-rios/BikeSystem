@@ -228,7 +228,7 @@ export function ModalAumentoMasivoProveedor({
             </div>
 
             <div style={{ maxHeight: '280px', overflowY: 'auto', border: '1px solid var(--borde-input)', borderRadius: '10px' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem', textAlign: 'left' }}>
+              <table className="tabla-delimitada" style={{ fontSize: '0.83rem' }}>
                 <thead>
                   <tr style={{ backgroundColor: 'var(--bg-principal)', borderBottom: '1px solid var(--borde-input)' }}>
                     <th style={{ padding: '8px 12px' }}>Producto</th>

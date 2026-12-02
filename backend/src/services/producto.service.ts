@@ -35,6 +35,11 @@ function normalizarFactorGanancia(val: unknown): number | null {
   return Math.round(num * 10000) / 10000;
 }
 
+/** Devuelve el recargo decimal por defecto para Precio de Lista (12% bicicletas, 10% repuestos/accesorios). */
+export function obtenerPorcentajeListaDefault(tipoProd: string): number {
+  return String(tipoProd || '').trim().toLowerCase() === 'bicicleta' ? 0.12 : 0.10;
+}
+
 /** Obtiene la cotización efectiva del dólar: propia del proveedor si existe, o global del sistema. */
 async function obtenerCotizacionEfectiva(client: { query: (sql: string, params?: any[]) => Promise<any> }, idProveedor: number | null): Promise<number> {
   if (idProveedor) {
@@ -153,6 +158,33 @@ export const validarDatosProducto = (body: any) => {
       errores.push('El precio de reventa en dólares no puede ser negativo.');
     } else if (revUsdNum > 99999999.99) {
       errores.push('El precio de reventa en dólares no puede superar USD 99.999.999,99.');
+    }
+  }
+
+  if (body.porcentaje_lista !== undefined && body.porcentaje_lista !== null && body.porcentaje_lista !== '') {
+    const listaPctNum = Number(body.porcentaje_lista);
+    if (isNaN(listaPctNum) || listaPctNum < 0) {
+      errores.push('El porcentaje de recargo de lista no puede ser negativo.');
+    } else if (listaPctNum > 100000) {
+      errores.push('El porcentaje de recargo de lista excede el máximo permitido.');
+    }
+  }
+
+  if (body.precio_lista !== undefined && body.precio_lista !== null && body.precio_lista !== '') {
+    const listaNum = Number(body.precio_lista);
+    if (isNaN(listaNum) || listaNum < 0) {
+      errores.push('El precio de lista no puede ser negativo.');
+    } else if (listaNum > 99999999.99) {
+      errores.push('El precio de lista no puede superar los $99.999.999,99.');
+    }
+  }
+
+  if (body.precio_lista_usd !== undefined && body.precio_lista_usd !== null && body.precio_lista_usd !== '') {
+    const listaUsdNum = Number(body.precio_lista_usd);
+    if (isNaN(listaUsdNum) || listaUsdNum < 0) {
+      errores.push('El precio de lista en dólares no puede ser negativo.');
+    } else if (listaUsdNum > 99999999.99) {
+      errores.push('El precio de lista en dólares no puede superar USD 99.999.999,99.');
     }
   }
 
@@ -507,7 +539,7 @@ export class ProductoService {
       throw new BadRequestError('Hay errores en los datos del artículo.', errores);
     }
 
-    const { codigo, nombre, marca, modelo, tipo_prod, cantidad, color, rodado, talle, genero, precio, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, moneda, id_proveedor, stock_minimo, activo } = datos;
+    const { codigo, nombre, marca, modelo, tipo_prod, cantidad, color, rodado, talle, genero, precio, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, moneda, id_proveedor, stock_minimo, activo } = datos;
     const { idUsuarioOperador, nombreUsuarioOperador } = operador;
     const estadoActivo = activo !== undefined ? Boolean(activo) : true;
     const codigoLimpio = codigo !== undefined && codigo !== null && String(codigo).trim() !== '' ? String(codigo).trim() : null;
@@ -518,6 +550,7 @@ export class ProductoService {
     const costoUsdFinal = costo_usd !== undefined && costo_usd !== null && costo_usd !== '' ? Math.round(Number(costo_usd) * 100) / 100 : null;
     const gananciaFinal = normalizarFactorGanancia(porcentaje_ganancia);
     const porcentajeReventaFinal = normalizarFactorGanancia(porcentaje_reventa);
+    let porcentajeListaFinal = normalizarFactorGanancia(porcentaje_lista);
 
     const client = await pool.connect();
     try {
@@ -527,6 +560,8 @@ export class ProductoService {
       let precioUsdFinal: number | null = null;
       let precioReventaFinal: number | null = null;
       let precioReventaUsdFinal: number | null = null;
+      let precioListaFinal: number | null = null;
+      let precioListaUsdFinal: number | null = null;
 
       if (monedaLimpia === 'USD') {
         const cotizacion = await obtenerCotizacionEfectiva(client, idProveedorFinal);
@@ -552,6 +587,30 @@ export class ProductoService {
         if (precioReventaUsdFinal !== null) {
           precioReventaFinal = Math.round(precioReventaUsdFinal * cotizacion * 100) / 100;
         }
+
+        if (precio_lista_usd !== undefined && precio_lista_usd !== null && precio_lista_usd !== '') {
+          precioListaUsdFinal = Math.round(Number(precio_lista_usd) * 100) / 100;
+          precioListaFinal = Math.round(precioListaUsdFinal * cotizacion * 100) / 100;
+          if (porcentajeListaFinal === null && precioUsdFinal > 0 && precioListaUsdFinal >= precioUsdFinal) {
+            porcentajeListaFinal = Math.round(((precioListaUsdFinal / precioUsdFinal) - 1) * 10000) / 10000;
+          }
+        } else if (precio_lista !== undefined && precio_lista !== null && precio_lista !== '') {
+          precioListaFinal = Math.round(Number(precio_lista) * 100) / 100;
+          if (cotizacion > 0) {
+            precioListaUsdFinal = Math.round((precioListaFinal / cotizacion) * 100) / 100;
+          }
+          if (porcentajeListaFinal === null && precioFinalArs > 0 && precioListaFinal >= precioFinalArs) {
+            porcentajeListaFinal = Math.round(((precioListaFinal / precioFinalArs) - 1) * 10000) / 10000;
+          }
+        } else {
+          if (porcentajeListaFinal === null) {
+            porcentajeListaFinal = obtenerPorcentajeListaDefault(tipoLimpio);
+          }
+          if (precioUsdFinal > 0) {
+            precioListaUsdFinal = Math.round(precioUsdFinal * (1 + porcentajeListaFinal) * 100) / 100;
+            precioListaFinal = Math.round(precioFinalArs * (1 + porcentajeListaFinal) * 100) / 100;
+          }
+        }
       } else {
         if (
           costoUsdFinal !== null &&
@@ -567,11 +626,25 @@ export class ProductoService {
         } else if (costoUsdFinal !== null && costoUsdFinal > 0 && porcentajeReventaFinal !== null) {
           precioReventaFinal = Math.round(costoUsdFinal * (1 + porcentajeReventaFinal) * 100) / 100;
         }
+
+        if (precio_lista !== undefined && precio_lista !== null && precio_lista !== '') {
+          precioListaFinal = Math.round(Number(precio_lista) * 100) / 100;
+          if (porcentajeListaFinal === null && precioFinalArs > 0 && precioListaFinal >= precioFinalArs) {
+            porcentajeListaFinal = Math.round(((precioListaFinal / precioFinalArs) - 1) * 10000) / 10000;
+          }
+        } else {
+          if (porcentajeListaFinal === null) {
+            porcentajeListaFinal = obtenerPorcentajeListaDefault(tipoLimpio);
+          }
+          if (precioFinalArs > 0) {
+            precioListaFinal = Math.round(precioFinalArs * (1 + porcentajeListaFinal) * 100) / 100;
+          }
+        }
       }
 
       const queryProd = `
-        INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, id_proveedor, stock_minimo, activo)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, id_proveedor, stock_minimo, activo)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
         RETURNING *;
       `;
       const resultProd = await client.query(queryProd, [
@@ -589,6 +662,9 @@ export class ProductoService {
         porcentajeReventaFinal,
         precioReventaFinal,
         precioReventaUsdFinal,
+        porcentajeListaFinal,
+        precioListaFinal,
+        precioListaUsdFinal,
         idProveedorFinal,
         Number(stock_minimo) || 0,
         estadoActivo
@@ -673,7 +749,7 @@ export class ProductoService {
       const prodAnterior = checkProd.rows[0];
       const stockAnterior = Number(prodAnterior.cantidad);
 
-      const { codigo, nombre, marca, modelo, tipo_prod, cantidad, color, rodado, talle, genero, precio, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, moneda, id_proveedor, stock_minimo, activo } = datos;
+      const { codigo, nombre, marca, modelo, tipo_prod, cantidad, color, rodado, talle, genero, precio, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, moneda, id_proveedor, stock_minimo, activo } = datos;
 
       if (codigo !== undefined && codigo !== null && typeof codigo === 'string' && codigo.trim().length > 50) {
         throw new BadRequestError('El código del artículo no puede superar los 50 caracteres.');
@@ -754,6 +830,27 @@ export class ProductoService {
         }
       }
 
+      if (porcentaje_lista !== undefined && porcentaje_lista !== null && porcentaje_lista !== '') {
+        const listaPctNum = Number(porcentaje_lista);
+        if (isNaN(listaPctNum) || listaPctNum < 0) {
+          throw new BadRequestError('El porcentaje de recargo de lista no puede ser negativo.');
+        }
+      }
+
+      if (precio_lista !== undefined && precio_lista !== null && precio_lista !== '') {
+        const listaNum = Number(precio_lista);
+        if (isNaN(listaNum) || listaNum < 0) {
+          throw new BadRequestError('El precio de lista no puede ser negativo.');
+        }
+      }
+
+      if (precio_lista_usd !== undefined && precio_lista_usd !== null && precio_lista_usd !== '') {
+        const listaUsdNum = Number(precio_lista_usd);
+        if (isNaN(listaUsdNum) || listaUsdNum < 0) {
+          throw new BadRequestError('El precio de lista en dólares no puede ser negativo.');
+        }
+      }
+
       if (stock_minimo !== undefined && stock_minimo !== null && stock_minimo !== '') {
         const stockMinNum = Number(stock_minimo);
         if (isNaN(stockMinNum) || stockMinNum < 0 || !Number.isInteger(stockMinNum)) {
@@ -801,20 +898,28 @@ export class ProductoService {
         ? normalizarFactorGanancia(porcentaje_reventa)
         : (prodAnterior.porcentaje_reventa !== null && prodAnterior.porcentaje_reventa !== undefined ? Number(prodAnterior.porcentaje_reventa) : null);
 
+      let porcentajeListaFinal: number | null = 'porcentaje_lista' in datos
+        ? normalizarFactorGanancia(porcentaje_lista)
+        : (prodAnterior.porcentaje_lista !== null && prodAnterior.porcentaje_lista !== undefined ? Number(prodAnterior.porcentaje_lista) : null);
+
       let precioFinalArs = Number(prodAnterior.precio);
       let precioUsdFinal: number | null = prodAnterior.precio_usd !== null && prodAnterior.precio_usd !== undefined ? Number(prodAnterior.precio_usd) : null;
       let precioReventaFinal: number | null = prodAnterior.precio_reventa !== null && prodAnterior.precio_reventa !== undefined ? Number(prodAnterior.precio_reventa) : null;
       let precioReventaUsdFinal: number | null = prodAnterior.precio_reventa_usd !== null && prodAnterior.precio_reventa_usd !== undefined ? Number(prodAnterior.precio_reventa_usd) : null;
+      let precioListaFinal: number | null = prodAnterior.precio_lista !== null && prodAnterior.precio_lista !== undefined ? Number(prodAnterior.precio_lista) : null;
+      let precioListaUsdFinal: number | null = prodAnterior.precio_lista_usd !== null && prodAnterior.precio_lista_usd !== undefined ? Number(prodAnterior.precio_lista_usd) : null;
 
       if (monedaFinal === 'USD') {
         const cambioCostoOGanancia = 'costo_usd' in datos || 'porcentaje_ganancia' in datos;
         const cambioReventa = 'costo_usd' in datos || 'porcentaje_reventa' in datos || 'precio_reventa_usd' in datos || 'precio_reventa' in datos;
+        const cambioLista = 'porcentaje_lista' in datos || 'precio_lista_usd' in datos || 'precio_lista' in datos;
         const necesitaRecalculo =
           moneda !== undefined ||
           precio_usd !== undefined ||
           precio !== undefined ||
           cambioCostoOGanancia ||
           cambioReventa ||
+          cambioLista ||
           'id_proveedor' in datos;
 
         if (precio_usd !== undefined && precio_usd !== null && precio_usd !== '') {
@@ -854,9 +959,37 @@ export class ProductoService {
         if (necesitaRecalculo) {
           precioReventaFinal = precioReventaUsdFinal !== null ? Math.round(precioReventaUsdFinal * cotizacion * 100) / 100 : null;
         }
+
+        if ('precio_lista_usd' in datos) {
+          if (precio_lista_usd !== null && precio_lista_usd !== '') {
+            precioListaUsdFinal = Math.round(Number(precio_lista_usd) * 100) / 100;
+          } else if (precioUsdFinal > 0 && porcentajeListaFinal !== null) {
+            precioListaUsdFinal = Math.round(precioUsdFinal * (1 + porcentajeListaFinal) * 100) / 100;
+          } else {
+            precioListaUsdFinal = null;
+          }
+        } else if ('precio_lista' in datos) {
+          if (precio_lista === null || precio_lista === '') {
+            if (precioUsdFinal > 0 && porcentajeListaFinal !== null) {
+              precioListaUsdFinal = Math.round(precioUsdFinal * (1 + porcentajeListaFinal) * 100) / 100;
+            } else {
+              precioListaUsdFinal = null;
+              precioListaFinal = null;
+            }
+          } else if (cotizacion > 0) {
+            precioListaUsdFinal = Math.round((Number(precio_lista) / cotizacion) * 100) / 100;
+          }
+        } else if (necesitaRecalculo && precioUsdFinal > 0 && porcentajeListaFinal !== null) {
+          precioListaUsdFinal = Math.round(precioUsdFinal * (1 + porcentajeListaFinal) * 100) / 100;
+        }
+
+        if (necesitaRecalculo) {
+          precioListaFinal = precioListaUsdFinal !== null ? Math.round(precioListaUsdFinal * cotizacion * 100) / 100 : null;
+        }
       } else {
         precioUsdFinal = null;
         precioReventaUsdFinal = null;
+        precioListaUsdFinal = null;
         if (precio !== undefined && precio !== null && precio !== '') {
           precioFinalArs = Math.round(Number(precio) * 100) / 100;
         } else if (
@@ -883,6 +1016,27 @@ export class ProductoService {
         ) {
           precioReventaFinal = Math.round(costoUsdFinal * (1 + porcentajeReventaFinal) * 100) / 100;
         }
+
+        const cambioPrecioBaseArs =
+          precio !== undefined ||
+          'costo_usd' in datos ||
+          'porcentaje_ganancia' in datos ||
+          moneda !== undefined;
+
+        if ('precio_lista' in datos) {
+          if (precio_lista !== null && precio_lista !== '') {
+            precioListaFinal = Math.round(Number(precio_lista) * 100) / 100;
+            if (!('porcentaje_lista' in datos) && precioFinalArs > 0 && precioListaFinal >= precioFinalArs) {
+              porcentajeListaFinal = Math.round(((precioListaFinal / precioFinalArs) - 1) * 10000) / 10000;
+            }
+          } else if (precioFinalArs > 0 && porcentajeListaFinal !== null) {
+            precioListaFinal = Math.round(precioFinalArs * (1 + porcentajeListaFinal) * 100) / 100;
+          } else {
+            precioListaFinal = null;
+          }
+        } else if (('porcentaje_lista' in datos || cambioPrecioBaseArs) && precioFinalArs > 0 && porcentajeListaFinal !== null) {
+          precioListaFinal = Math.round(precioFinalArs * (1 + porcentajeListaFinal) * 100) / 100;
+        }
       }
 
       const queryProd = `
@@ -903,8 +1057,11 @@ export class ProductoService {
             porcentaje_ganancia = $14,
             porcentaje_reventa = $15,
             precio_reventa = $16,
-            precio_reventa_usd = $17
-        WHERE id_producto = $18
+            precio_reventa_usd = $17,
+            porcentaje_lista = $18,
+            precio_lista = $19,
+            precio_lista_usd = $20
+        WHERE id_producto = $21
         RETURNING *;
       `;
       const resultProd = await client.query(queryProd, [
@@ -925,6 +1082,9 @@ export class ProductoService {
         porcentajeReventaFinal,
         precioReventaFinal,
         precioReventaUsdFinal,
+        porcentajeListaFinal,
+        precioListaFinal,
+        precioListaUsdFinal,
         id
       ]);
 

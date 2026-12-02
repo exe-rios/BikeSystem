@@ -21,6 +21,9 @@ export interface FormProductoData {
   porcentaje_reventa: number | string;
   precio_reventa: number | string;
   precio_reventa_usd: number | string;
+  porcentaje_lista: number | string;
+  precio_lista: number | string;
+  precio_lista_usd: number | string;
   precio: number | string;
   precio_usd: number | string;
   stock_minimo: number | string;

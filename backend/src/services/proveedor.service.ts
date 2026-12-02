@@ -310,6 +310,11 @@ export class ProveedorService {
                  WHEN precio_reventa_usd IS NOT NULL THEN ROUND(precio_reventa_usd * $1::numeric, 2)
                  ELSE precio_reventa
                END,
+               precio_lista = CASE
+                 WHEN precio_lista_usd IS NOT NULL THEN ROUND(precio_lista_usd * $1::numeric, 2)
+                 WHEN porcentaje_lista IS NOT NULL THEN ROUND(precio_usd * $1::numeric * (1 + porcentaje_lista), 2)
+                 ELSE precio_lista
+               END,
                updated_at = CURRENT_TIMESTAMP
            WHERE id_proveedor = $2
              AND activo = true
@@ -403,10 +408,27 @@ export class ProveedorService {
 
       const resRecalculo = await client.query(
         `UPDATE Productos
-         SET precio = ROUND(precio_usd * $1::numeric, 2),
+         SET precio = CASE
+               WHEN costo_usd IS NOT NULL AND porcentaje_ganancia IS NOT NULL
+                    AND ABS(precio_usd - ROUND(costo_usd * (1 + porcentaje_ganancia), 2)) <= 0.01
+                 THEN ROUND(costo_usd * (1 + porcentaje_ganancia) * $1::numeric, 2)
+               ELSE ROUND(precio_usd * $1::numeric, 2)
+             END,
              precio_reventa = CASE
+               WHEN costo_usd IS NOT NULL AND porcentaje_reventa IS NOT NULL
+                    AND precio_reventa_usd IS NOT NULL
+                    AND ABS(precio_reventa_usd - ROUND(costo_usd * (1 + porcentaje_reventa), 2)) <= 0.01
+                 THEN ROUND(costo_usd * (1 + porcentaje_reventa) * $1::numeric, 2)
                WHEN precio_reventa_usd IS NOT NULL THEN ROUND(precio_reventa_usd * $1::numeric, 2)
                ELSE precio_reventa
+             END,
+             precio_lista = CASE
+               WHEN costo_usd IS NOT NULL AND porcentaje_ganancia IS NOT NULL AND porcentaje_lista IS NOT NULL
+                    AND ABS(precio_usd - ROUND(costo_usd * (1 + porcentaje_ganancia), 2)) <= 0.01
+                 THEN ROUND(costo_usd * (1 + porcentaje_ganancia) * $1::numeric * (1 + porcentaje_lista), 2)
+               WHEN precio_lista_usd IS NOT NULL THEN ROUND(precio_lista_usd * $1::numeric, 2)
+               WHEN porcentaje_lista IS NOT NULL THEN ROUND(precio_usd * $1::numeric * (1 + porcentaje_lista), 2)
+               ELSE precio_lista
              END,
              updated_at = CURRENT_TIMESTAMP
          WHERE id_proveedor = $2 AND moneda = 'USD' AND precio_usd IS NOT NULL AND activo = true

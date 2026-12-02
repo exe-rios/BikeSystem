@@ -230,12 +230,15 @@ describe('Precios USD/ARS, Carga Masiva, Proveedores y Aumento Masivo', () => {
       const insertProdCall = mockClient.query.mock.calls.find(
         (c: any[]) => typeof c[0] === 'string' && c[0].includes('INSERT INTO Productos')
       );
-      // 400 USD * 1250 = 500000 ARS exactos, y código preservado en $1
+      // 400 USD * 1250 = 500000 ARS exactos, precio_lista (+12% bici) = 560000 ARS / 448 USD, y código preservado en $1
       expect(insertProdCall[1][0]).toBe('BICI-VNZ-29');
       expect(insertProdCall[1][6]).toBe(500000);
       expect(insertProdCall[1][7]).toBe('USD');
       expect(insertProdCall[1][8]).toBe(400);
-      expect(insertProdCall[1][14]).toBe(7);
+      expect(insertProdCall[1][14]).toBe(0.12);
+      expect(insertProdCall[1][15]).toBe(560000);
+      expect(insertProdCall[1][16]).toBe(448);
+      expect(insertProdCall[1][17]).toBe(7);
 
       const bitacoraCalls = mockClient.query.mock.calls.filter(
         (c: any[]) => typeof c[0] === 'string' && c[0].includes('INSERT INTO Bitacora_Actividad')

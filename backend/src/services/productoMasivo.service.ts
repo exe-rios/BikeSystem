@@ -2,7 +2,7 @@ import { pool } from '../config/db.js';
 import type { PoolClient } from 'pg';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../utils/errors.js';
 import { validarId } from '../utils/validation.js';
-import { validarDatosProducto } from './producto.service.js';
+import { validarDatosProducto, obtenerPorcentajeListaDefault } from './producto.service.js';
 import { PagoProveedorService } from './pagoProveedor.service.js';
 
 export interface ItemCargaMasivaInput {
@@ -22,6 +22,9 @@ export interface ItemCargaMasivaInput {
   porcentaje_reventa?: number | string | undefined;
   precio_reventa?: number | string | undefined;
   precio_reventa_usd?: number | string | undefined;
+  porcentaje_lista?: number | string | undefined;
+  precio_lista?: number | string | undefined;
+  precio_lista_usd?: number | string | undefined;
   moneda?: 'ARS' | 'USD' | string | undefined;
   color?: string | undefined;
   rodado?: string | undefined;
@@ -225,6 +228,9 @@ export class ProductoMasivoService {
           porcentaje_reventa: null,
           precio_reventa_usd: null,
           precio_reventa: null,
+          porcentaje_lista: null,
+          precio_lista_usd: null,
+          precio_lista: null,
           precio_ars: 0,
           precio_actual_ars: null,
           stock_minimo: 0,
@@ -279,10 +285,24 @@ export class ProductoMasivoService {
         }
       }
 
+      let porcentajeListaVal: number | null = null;
+      if (item.porcentaje_lista !== undefined && item.porcentaje_lista !== null && item.porcentaje_lista !== '') {
+        const normLista = normalizarPorcentajeFactor(item.porcentaje_lista);
+        if (normLista !== null) {
+          if (normLista > 9999.9999) {
+            errores.push('El porcentaje de lista supera el máximo permitido.');
+          } else {
+            porcentajeListaVal = normLista;
+          }
+        }
+      }
+
       let precioUsdCalculado: number | null = null;
       let precioArsCalculado = 0;
       let precioReventaUsdCalculado: number | null = null;
       let precioReventaArsCalculado: number | null = null;
+      let precioListaUsdCalculado: number | null = null;
+      let precioListaArsCalculado: number | null = null;
 
       if (monedaItem === 'USD') {
         const tienePrecioUsd = item.precio_usd !== undefined && item.precio_usd !== null && item.precio_usd !== '';
@@ -314,6 +334,28 @@ export class ProductoMasivoService {
           precioReventaArsCalculado = redondear2(Number(item.precio_reventa) || 0);
           if (cotItem > 0) precioReventaUsdCalculado = redondear2(precioReventaArsCalculado / cotItem);
         }
+
+        if (item.precio_lista_usd !== undefined && item.precio_lista_usd !== null && item.precio_lista_usd !== '') {
+          precioListaUsdCalculado = redondear2(Number(item.precio_lista_usd) || 0);
+          precioListaArsCalculado = redondear2(precioListaUsdCalculado * cotItem);
+          if (porcentajeListaVal === null && precioUsdCalculado > 0 && precioListaUsdCalculado >= precioUsdCalculado) {
+            porcentajeListaVal = Math.round(((precioListaUsdCalculado / precioUsdCalculado) - 1) * 10000) / 10000;
+          }
+        } else if (item.precio_lista !== undefined && item.precio_lista !== null && item.precio_lista !== '') {
+          precioListaArsCalculado = redondear2(Number(item.precio_lista) || 0);
+          if (cotItem > 0) precioListaUsdCalculado = redondear2(precioListaArsCalculado / cotItem);
+          if (porcentajeListaVal === null && precioArsCalculado > 0 && precioListaArsCalculado >= precioArsCalculado) {
+            porcentajeListaVal = Math.round(((precioListaArsCalculado / precioArsCalculado) - 1) * 10000) / 10000;
+          }
+        } else {
+          if (porcentajeListaVal === null) {
+            porcentajeListaVal = obtenerPorcentajeListaDefault(tipoNorm);
+          }
+          if (precioUsdCalculado > 0) {
+            precioListaUsdCalculado = redondear2(precioUsdCalculado * (1 + porcentajeListaVal));
+            precioListaArsCalculado = redondear2(precioArsCalculado * (1 + porcentajeListaVal));
+          }
+        }
       } else {
         const tienePrecioArs = item.precio !== undefined && item.precio !== null && item.precio !== '';
         if (tienePrecioArs) {
@@ -329,6 +371,20 @@ export class ProductoMasivoService {
           precioReventaArsCalculado = redondear2(Number(item.precio_reventa) || 0);
         } else if (costoUsdVal !== null && costoUsdVal > 0 && porcentajeReventaVal !== null) {
           precioReventaArsCalculado = redondear2(costoUsdVal * (1 + porcentajeReventaVal));
+        }
+
+        if (item.precio_lista !== undefined && item.precio_lista !== null && item.precio_lista !== '') {
+          precioListaArsCalculado = redondear2(Number(item.precio_lista) || 0);
+          if (porcentajeListaVal === null && precioArsCalculado > 0 && precioListaArsCalculado >= precioArsCalculado) {
+            porcentajeListaVal = Math.round(((precioListaArsCalculado / precioArsCalculado) - 1) * 10000) / 10000;
+          }
+        } else {
+          if (porcentajeListaVal === null) {
+            porcentajeListaVal = obtenerPorcentajeListaDefault(tipoNorm);
+          }
+          if (precioArsCalculado > 0) {
+            precioListaArsCalculado = redondear2(precioArsCalculado * (1 + porcentajeListaVal));
+          }
         }
       }
 
@@ -398,6 +454,9 @@ export class ProductoMasivoService {
         porcentaje_reventa: porcentajeReventaVal,
         precio_reventa_usd: precioReventaUsdCalculado,
         precio_reventa: precioReventaArsCalculado,
+        porcentaje_lista: porcentajeListaVal,
+        precio_lista_usd: precioListaUsdCalculado,
+        precio_lista: precioListaArsCalculado,
         precio_ars: precioArsCalculado,
         precio_actual_ars: existente ? Number(existente.precio) : null,
         stock_minimo: stockMinimoVal,
@@ -603,7 +662,13 @@ export class ProductoMasivoService {
           ? redondear2(item.precio_reventa_usd * cotItem)
           : item.precio_reventa;
 
-        return { item: { ...item }, modoStock, idProvItem, nombreProvItem, precioArs, precioReventaArs };
+        const precioListaArs = item.moneda === 'USD' && item.precio_lista_usd !== null
+          ? (item.precio_lista !== null && tieneRawPrecioArs && tieneRawPrecioUsd
+              ? item.precio_lista
+              : redondear2(item.precio_lista_usd * cotItem))
+          : item.precio_lista;
+
+        return { item: { ...item }, modoStock, idProvItem, nombreProvItem, precioArs, precioReventaArs, precioListaArs };
       };
 
       type ItemPreparado = ReturnType<typeof prepararItem>;
@@ -651,6 +716,9 @@ export class ProductoMasivoService {
                 porcentaje_reventa: p.item.porcentaje_reventa ?? previo.base.item.porcentaje_reventa,
                 precio_reventa: p.item.precio_reventa ?? previo.base.item.precio_reventa,
                 precio_reventa_usd: p.item.precio_reventa_usd ?? previo.base.item.precio_reventa_usd,
+                porcentaje_lista: p.item.porcentaje_lista ?? previo.base.item.porcentaje_lista,
+                precio_lista: p.item.precio_lista ?? previo.base.item.precio_lista,
+                precio_lista_usd: p.item.precio_lista_usd ?? previo.base.item.precio_lista_usd,
                 stock_minimo_update: p.item.stock_minimo_update ?? previo.base.item.stock_minimo_update,
                 color: p.item.color ?? previo.base.item.color,
                 rodado: p.item.rodado ?? previo.base.item.rodado,
@@ -660,6 +728,7 @@ export class ProductoMasivoService {
                 ...p,
                 item: mergedItem,
                 precioReventaArs: p.precioReventaArs ?? previo.base.precioReventaArs,
+                precioListaArs: p.precioListaArs ?? previo.base.precioListaArs,
                 idProvItem: p.idProvItem ?? previo.base.idProvItem
               };
               if (p.modoStock === 'reemplazar') {
@@ -692,6 +761,8 @@ export class ProductoMasivoService {
                   porcentaje_ganancia: p.item.porcentaje_ganancia ?? existenteCrear.item.porcentaje_ganancia,
                   porcentaje_reventa: p.item.porcentaje_reventa ?? existenteCrear.item.porcentaje_reventa,
                   precio_reventa_usd: p.item.precio_reventa_usd ?? existenteCrear.item.precio_reventa_usd,
+                  porcentaje_lista: p.item.porcentaje_lista ?? existenteCrear.item.porcentaje_lista,
+                  precio_lista_usd: p.item.precio_lista_usd ?? existenteCrear.item.precio_lista_usd,
                   stock_minimo: Math.max(existenteCrear.item.stock_minimo, p.item.stock_minimo),
                   color: p.item.color ?? existenteCrear.item.color,
                   rodado: p.item.rodado ?? existenteCrear.item.rodado,
@@ -699,6 +770,7 @@ export class ProductoMasivoService {
                 };
                 existenteCrear.precioArs = p.precioArs;
                 existenteCrear.precioReventaArs = p.precioReventaArs ?? existenteCrear.precioReventaArs;
+                existenteCrear.precioListaArs = p.precioListaArs ?? existenteCrear.precioListaArs;
                 existenteCrear.idProvItem = p.idProvItem ?? existenteCrear.idProvItem;
                 existenteCrear.nombreProvItem = p.nombreProvItem;
               }
@@ -711,13 +783,14 @@ export class ProductoMasivoService {
 
         if (paraCrear.length > 0) {
           const resBulkInsert = await client.query(
-            `INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, id_proveedor, stock_minimo, activo)
-             SELECT v.codigo, v.nombre, v.marca, v.modelo, v.tipo_prod, v.cantidad, v.precio, v.moneda, v.precio_usd, v.costo_usd, v.porcentaje_ganancia, v.porcentaje_reventa, v.precio_reventa, v.precio_reventa_usd, v.id_proveedor, v.stock_minimo, true
+            `INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, id_proveedor, stock_minimo, activo)
+             SELECT v.codigo, v.nombre, v.marca, v.modelo, v.tipo_prod, v.cantidad, v.precio, v.moneda, v.precio_usd, v.costo_usd, v.porcentaje_ganancia, v.porcentaje_reventa, v.precio_reventa, v.precio_reventa_usd, v.porcentaje_lista, v.precio_lista, v.precio_lista_usd, v.id_proveedor, v.stock_minimo, true
              FROM UNNEST(
                $1::varchar[], $2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[],
                $6::int[], $7::numeric[], $8::varchar[], $9::numeric[],
-               $10::numeric[], $11::numeric[], $12::numeric[], $13::numeric[], $14::numeric[], $15::int[], $16::int[]
-             ) AS v(codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, id_proveedor, stock_minimo)
+               $10::numeric[], $11::numeric[], $12::numeric[], $13::numeric[], $14::numeric[],
+               $15::numeric[], $16::numeric[], $17::numeric[], $18::int[], $19::int[]
+             ) AS v(codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, id_proveedor, stock_minimo)
              RETURNING id_producto;`,
             [
               paraCrear.map(x => x.item.codigo),
@@ -734,6 +807,9 @@ export class ProductoMasivoService {
               paraCrear.map(x => x.item.porcentaje_reventa ?? null),
               paraCrear.map(x => x.precioReventaArs ?? null),
               paraCrear.map(x => x.item.precio_reventa_usd ?? null),
+              paraCrear.map(x => x.item.porcentaje_lista ?? null),
+              paraCrear.map(x => x.precioListaArs ?? null),
+              paraCrear.map(x => x.item.precio_lista_usd ?? null),
               paraCrear.map(x => x.idProvItem),
               paraCrear.map(x => x.item.stock_minimo)
             ]
@@ -802,6 +878,9 @@ export class ProductoMasivoService {
                  porcentaje_reventa = COALESCE(v.porcentaje_reventa, p.porcentaje_reventa),
                  precio_reventa = COALESCE(v.precio_reventa, p.precio_reventa),
                  precio_reventa_usd = CASE WHEN v.moneda = 'USD' THEN COALESCE(v.precio_reventa_usd, p.precio_reventa_usd) ELSE NULL END,
+                 porcentaje_lista = COALESCE(v.porcentaje_lista, p.porcentaje_lista),
+                 precio_lista = COALESCE(v.precio_lista, p.precio_lista),
+                 precio_lista_usd = CASE WHEN v.moneda = 'USD' THEN COALESCE(v.precio_lista_usd, p.precio_lista_usd) ELSE NULL END,
                  id_proveedor = COALESCE(v.id_proveedor, p.id_proveedor),
                  stock_minimo = COALESCE(v.stock_minimo, p.stock_minimo),
                  activo = true,
@@ -809,8 +888,9 @@ export class ProductoMasivoService {
              FROM UNNEST(
                $1::int[], $2::varchar[], $3::varchar[], $4::varchar[], $5::varchar[], $6::varchar[],
                $7::int[], $8::numeric[], $9::varchar[], $10::numeric[],
-               $11::numeric[], $12::numeric[], $13::numeric[], $14::numeric[], $15::numeric[], $16::int[], $17::int[]
-             ) AS v(id_producto, codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, id_proveedor, stock_minimo)
+               $11::numeric[], $12::numeric[], $13::numeric[], $14::numeric[], $15::numeric[],
+               $16::numeric[], $17::numeric[], $18::numeric[], $19::int[], $20::int[]
+             ) AS v(id_producto, codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, id_proveedor, stock_minimo)
              WHERE p.id_producto = v.id_producto;`,
             [
               idsAct,
@@ -828,6 +908,9 @@ export class ProductoMasivoService {
               paraActualizar.map(x => x.item.porcentaje_reventa ?? null),
               paraActualizar.map(x => x.precioReventaArs ?? null),
               paraActualizar.map(x => x.item.precio_reventa_usd ?? null),
+              paraActualizar.map(x => x.item.porcentaje_lista ?? null),
+              paraActualizar.map(x => x.precioListaArs ?? null),
+              paraActualizar.map(x => x.item.precio_lista_usd ?? null),
               paraActualizar.map(x => x.idProvItem),
               paraActualizar.map(x => x.item.stock_minimo_update ?? null)
             ]
@@ -901,7 +984,7 @@ export class ProductoMasivoService {
         }
       } else {
         for (let i = 0; i < preview.items.length; i++) {
-          const { item, modoStock, idProvItem, nombreProvItem, precioArs, precioReventaArs } = prepararItem(i);
+          const { item, modoStock, idProvItem, nombreProvItem, precioArs, precioReventaArs, precioListaArs } = prepararItem(i);
           let idProductoFinal: number;
 
           if (item.accion === 'ACTUALIZAR' && item.id_producto_existente) {
@@ -926,11 +1009,14 @@ export class ProductoMasivoService {
                    porcentaje_reventa = COALESCE($12, porcentaje_reventa),
                    precio_reventa = COALESCE($13, precio_reventa),
                    precio_reventa_usd = CASE WHEN $8 = 'USD' THEN COALESCE($14, precio_reventa_usd) ELSE NULL END,
-                   id_proveedor = COALESCE($15, id_proveedor),
-                   stock_minimo = COALESCE($16, stock_minimo),
+                   porcentaje_lista = COALESCE($15, porcentaje_lista),
+                   precio_lista = COALESCE($16, precio_lista),
+                   precio_lista_usd = CASE WHEN $8 = 'USD' THEN COALESCE($17, precio_lista_usd) ELSE NULL END,
+                   id_proveedor = COALESCE($18, id_proveedor),
+                   stock_minimo = COALESCE($19, stock_minimo),
                    activo = true,
                    updated_at = CURRENT_TIMESTAMP
-               WHERE id_producto = $17;`,
+               WHERE id_producto = $20;`,
               [
                 item.codigo,
                 item.nombre,
@@ -946,6 +1032,9 @@ export class ProductoMasivoService {
                 item.porcentaje_reventa,
                 precioReventaArs,
                 item.precio_reventa_usd,
+                item.porcentaje_lista,
+                precioListaArs,
+                item.precio_lista_usd,
                 idProvItem,
                 item.stock_minimo_update,
                 item.id_producto_existente
@@ -966,8 +1055,8 @@ export class ProductoMasivoService {
             }
           } else {
             const resInsert = await client.query(
-              `INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, id_proveedor, stock_minimo, activo)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, true)
+              `INSERT INTO Productos (codigo, nombre, marca, modelo, tipo_prod, cantidad, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, id_proveedor, stock_minimo, activo)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, true)
                RETURNING id_producto;`,
               [
                 item.codigo,
@@ -984,6 +1073,9 @@ export class ProductoMasivoService {
                 item.porcentaje_reventa,
                 precioReventaArs,
                 item.precio_reventa_usd,
+                item.porcentaje_lista,
+                precioListaArs,
+                item.precio_lista_usd,
                 idProvItem,
                 item.stock_minimo
               ]
@@ -1219,13 +1311,13 @@ export class ProductoMasivoService {
 
       let querySelect = esTodos
         ? `
-          SELECT p.id_producto, p.nombre, p.marca, p.modelo, p.tipo_prod, p.precio, p.moneda, p.precio_usd, p.costo_usd, p.porcentaje_ganancia, p.porcentaje_reventa, p.precio_reventa, p.precio_reventa_usd, p.activo,
+          SELECT p.id_producto, p.nombre, p.marca, p.modelo, p.tipo_prod, p.precio, p.moneda, p.precio_usd, p.costo_usd, p.porcentaje_ganancia, p.porcentaje_reventa, p.precio_reventa, p.precio_reventa_usd, p.porcentaje_lista, p.precio_lista, p.precio_lista_usd, p.activo,
                  pr.cotizacion_dolar AS proveedor_cotizacion_dolar
           FROM Productos p
           LEFT JOIN Proveedor pr ON p.id_proveedor = pr.id_proveedor
         `
         : `
-          SELECT id_producto, nombre, marca, modelo, tipo_prod, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, activo
+          SELECT id_producto, nombre, marca, modelo, tipo_prod, precio, moneda, precio_usd, costo_usd, porcentaje_ganancia, porcentaje_reventa, precio_reventa, precio_reventa_usd, porcentaje_lista, precio_lista, precio_lista_usd, activo
           FROM Productos p
         `;
 
@@ -1266,8 +1358,11 @@ export class ProductoMasivoService {
 
         const gananciaFactor = normalizarPorcentajeFactor(prod.porcentaje_ganancia);
         const reventaFactor = normalizarPorcentajeFactor(prod.porcentaje_reventa);
+        const listaFactor = normalizarPorcentajeFactor(prod.porcentaje_lista);
         const precioReventaActual = prod.precio_reventa !== null && prod.precio_reventa !== undefined ? Number(prod.precio_reventa) : null;
         const precioReventaUsdActual = prod.precio_reventa_usd !== null && prod.precio_reventa_usd !== undefined ? Number(prod.precio_reventa_usd) : null;
+        const precioListaActual = prod.precio_lista !== null && prod.precio_lista !== undefined ? Number(prod.precio_lista) : null;
+        const precioListaUsdActual = prod.precio_lista_usd !== null && prod.precio_lista_usd !== undefined ? Number(prod.precio_lista_usd) : null;
 
         let nuevoCosto: number | null = costoActual;
         if (costoActual !== null && costoActual > 0) {
@@ -1287,6 +1382,8 @@ export class ProductoMasivoService {
         let nuevoPrecioArs = precioArsActual;
         let nuevoPrecioReventaUsd: number | null = precioReventaUsdActual;
         let nuevoPrecioReventaArs: number | null = precioReventaActual;
+        let nuevoPrecioListaUsd: number | null = precioListaUsdActual;
+        let nuevoPrecioListaArs: number | null = precioListaActual;
 
         if (monedaProd === 'USD') {
           const baseUsd = precioUsdActual ?? 0;
@@ -1332,6 +1429,20 @@ export class ProductoMasivoService {
           if (nuevoPrecioReventaArs !== null && nuevoPrecioReventaArs > 99999999.99) {
             throw new BadRequestError(`El producto "${prod.nombre}" superaría el límite máximo de reventa en ARS.`);
           }
+
+          if (listaFactor !== null) {
+            nuevoPrecioListaUsd = redondear2(nuevoPrecioUsd * (1 + listaFactor));
+            nuevoPrecioListaArs = redondear2(nuevoPrecioArs * (1 + listaFactor));
+          } else if (precioListaUsdActual !== null) {
+            nuevoPrecioListaUsd = tipo_ajuste === 'porcentaje'
+              ? redondear2(precioListaUsdActual * (1 + valorNum / 100))
+              : redondear2(precioListaUsdActual + valorNum);
+            nuevoPrecioListaArs = redondear2(nuevoPrecioListaUsd * cotEfectivaProd);
+          } else if (precioListaActual !== null && precioArsActual > 0) {
+            const ratio = precioListaActual / precioArsActual;
+            nuevoPrecioListaArs = redondear2(nuevoPrecioArs * ratio);
+            if (cotEfectivaProd > 0) nuevoPrecioListaUsd = redondear2(nuevoPrecioListaArs / cotEfectivaProd);
+          }
           countUsd++;
         } else {
           if (nuevoCosto !== null && nuevoCosto > 0 && gananciaFactor !== null) {
@@ -1363,6 +1474,13 @@ export class ProductoMasivoService {
           if (nuevoPrecioReventaArs !== null && nuevoPrecioReventaArs > 99999999.99) {
             throw new BadRequestError(`El producto "${prod.nombre}" superaría el límite máximo de reventa en ARS.`);
           }
+
+          if (listaFactor !== null) {
+            nuevoPrecioListaArs = redondear2(nuevoPrecioArs * (1 + listaFactor));
+          } else if (precioListaActual !== null && precioArsActual > 0) {
+            const ratio = precioListaActual / precioArsActual;
+            nuevoPrecioListaArs = redondear2(nuevoPrecioArs * ratio);
+          }
           countArs++;
         }
 
@@ -1381,7 +1499,9 @@ export class ProductoMasivoService {
           precio_ars_actual: precioArsActual,
           precio_ars_nuevo: nuevoPrecioArs,
           precio_reventa_nuevo: nuevoPrecioReventaArs,
-          precio_reventa_usd_nuevo: nuevoPrecioReventaUsd
+          precio_reventa_usd_nuevo: nuevoPrecioReventaUsd,
+          precio_lista_nuevo: nuevoPrecioListaArs,
+          precio_lista_usd_nuevo: nuevoPrecioListaUsd
         };
       });
 
@@ -1405,9 +1525,11 @@ export class ProductoMasivoService {
                  costo_usd = COALESCE($3, costo_usd),
                  precio_reventa = COALESCE($4, precio_reventa),
                  precio_reventa_usd = COALESCE($5, precio_reventa_usd),
+                 precio_lista = COALESCE($6, precio_lista),
+                 precio_lista_usd = COALESCE($7, precio_lista_usd),
                  updated_at = CURRENT_TIMESTAMP
-             WHERE id_producto = $6;`,
-            [item.precio_ars_nuevo, item.precio_usd_nuevo, item.costo_nuevo, item.precio_reventa_nuevo, item.precio_reventa_usd_nuevo, item.id_producto]
+             WHERE id_producto = $8;`,
+            [item.precio_ars_nuevo, item.precio_usd_nuevo, item.costo_nuevo, item.precio_reventa_nuevo, item.precio_reventa_usd_nuevo, item.precio_lista_nuevo, item.precio_lista_usd_nuevo, item.id_producto]
           );
         }
       } else {
@@ -1418,6 +1540,8 @@ export class ProductoMasivoService {
                costo_usd = COALESCE(v.costo_usd, p.costo_usd),
                precio_reventa = COALESCE(v.precio_reventa, p.precio_reventa),
                precio_reventa_usd = COALESCE(v.precio_reventa_usd, p.precio_reventa_usd),
+               precio_lista = COALESCE(v.precio_lista, p.precio_lista),
+               precio_lista_usd = COALESCE(v.precio_lista_usd, p.precio_lista_usd),
                updated_at = CURRENT_TIMESTAMP
            FROM (
              SELECT * FROM UNNEST(
@@ -1426,8 +1550,10 @@ export class ProductoMasivoService {
                $3::numeric[],
                $4::numeric[],
                $5::numeric[],
-               $6::numeric[]
-             ) AS u(id_producto, precio_ars, precio_usd, costo_usd, precio_reventa, precio_reventa_usd)
+               $6::numeric[],
+               $7::numeric[],
+               $8::numeric[]
+             ) AS u(id_producto, precio_ars, precio_usd, costo_usd, precio_reventa, precio_reventa_usd, precio_lista, precio_lista_usd)
            ) AS v
            WHERE p.id_producto = v.id_producto;`,
           [
@@ -1436,7 +1562,9 @@ export class ProductoMasivoService {
             itemsCalculados.map(x => x.precio_usd_nuevo),
             itemsCalculados.map(x => x.costo_nuevo),
             itemsCalculados.map(x => x.precio_reventa_nuevo),
-            itemsCalculados.map(x => x.precio_reventa_usd_nuevo)
+            itemsCalculados.map(x => x.precio_reventa_usd_nuevo),
+            itemsCalculados.map(x => x.precio_lista_nuevo),
+            itemsCalculados.map(x => x.precio_lista_usd_nuevo)
           ]
         );
       }

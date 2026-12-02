@@ -85,6 +85,9 @@ export interface Producto {
   porcentaje_reventa?: number | string | null;
   precio_reventa?: number | string | null;
   precio_reventa_usd?: number | string | null;
+  porcentaje_lista?: number | string | null;
+  precio_lista?: number | string | null;
+  precio_lista_usd?: number | string | null;
   stock_minimo: number | string;
   activo?: boolean;
   estado_stock?: 'optimo' | 'bajo_stock' | 'sin_stock';
@@ -139,6 +142,9 @@ export interface ItemCargaMasivaInput {
   porcentaje_reventa?: number | string;
   precio_reventa?: number | string;
   precio_reventa_usd?: number | string;
+  porcentaje_lista?: number | string;
+  precio_lista?: number | string;
+  precio_lista_usd?: number | string;
   moneda?: 'ARS' | 'USD' | string;
   color?: string;
   rodado?: string;
@@ -168,6 +174,9 @@ export interface PreviewCargaMasivaItem {
   porcentaje_reventa?: number | null;
   precio_reventa?: number | null;
   precio_reventa_usd?: number | null;
+  porcentaje_lista?: number | null;
+  precio_lista?: number | null;
+  precio_lista_usd?: number | null;
   precio_ars: number;
   precio_actual_ars: number | null;
   stock_minimo: number;

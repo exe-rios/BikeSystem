@@ -24,6 +24,9 @@ const INITIAL_FORM: FormProductoData = {
   porcentaje_reventa: '',
   precio_reventa: '',
   precio_reventa_usd: '',
+  porcentaje_lista: '10',
+  precio_lista: '',
+  precio_lista_usd: '',
   precio: '',
   precio_usd: '',
   stock_minimo: '',
@@ -177,6 +180,19 @@ export function useStock() {
           : Math.round(rawReventa * 100) / 100
         : '';
 
+    const rawLista =
+      p.porcentaje_lista !== null &&
+      p.porcentaje_lista !== undefined &&
+      p.porcentaje_lista !== ''
+        ? Number(p.porcentaje_lista)
+        : null;
+    const listaUI =
+      rawLista !== null && !isNaN(rawLista)
+        ? rawLista <= 10
+          ? Math.round(rawLista * 10000) / 100
+          : Math.round(rawLista * 100) / 100
+        : (p.tipo_prod === 'bicicleta' ? 12 : 10);
+
     setModoModal('editar');
     setProductoEditando(p);
     setFormData({
@@ -193,6 +209,9 @@ export function useStock() {
       porcentaje_reventa: reventaUI,
       precio_reventa: p.precio_reventa ?? '',
       precio_reventa_usd: p.precio_reventa_usd ?? '',
+      porcentaje_lista: listaUI,
+      precio_lista: p.precio_lista ?? '',
+      precio_lista_usd: p.precio_lista_usd ?? '',
       precio: p.precio,
       precio_usd: p.precio_usd ?? '',
       stock_minimo: p.stock_minimo,
@@ -275,6 +294,16 @@ export function useStock() {
       }
     }
 
+    const listaPctNum =
+      formData.porcentaje_lista !== '' && !isNaN(Number(formData.porcentaje_lista))
+        ? Number(formData.porcentaje_lista)
+        : (formData.tipo_prod === 'bicicleta' ? 12 : 10);
+    if (listaPctNum < 0) {
+      setErrorForm('El porcentaje de recargo de lista no puede ser negativo.');
+      return false;
+    }
+    const factorLista = Math.round((listaPctNum / 100) * 10000) / 10000;
+
     const precioIngresado = esUsd ? Number(formData.precio_usd) : Number(formData.precio);
     const precioCalculado =
       costoNum !== null && costoNum > 0
@@ -297,6 +326,31 @@ export function useStock() {
       provSeleccionado?.cotizacion_dolar && Number(provSeleccionado.cotizacion_dolar) > 0
         ? Number(provSeleccionado.cotizacion_dolar)
         : cotizacionInfo.cotizacion_dolar;
+
+    const precioArsPayload = esUsd ? Math.round(precioNum * cotizacionEfectiva * 100) / 100 : precioNum;
+    const listaIngresado = esUsd ? formData.precio_lista_usd : formData.precio_lista;
+    let precioListaFinalArs: number | null = null;
+    let precioListaFinalUsd: number | null = null;
+    if (listaIngresado !== '' && !isNaN(Number(listaIngresado))) {
+      const valLista = Math.round(Number(listaIngresado) * 100) / 100;
+      if (valLista < 0) {
+        setErrorForm('El precio de lista no puede ser negativo.');
+        return false;
+      }
+      if (esUsd) {
+        precioListaFinalUsd = valLista;
+        precioListaFinalArs = Math.round(valLista * cotizacionEfectiva * 100) / 100;
+      } else {
+        precioListaFinalArs = valLista;
+      }
+    } else if (precioNum > 0) {
+      if (esUsd) {
+        precioListaFinalUsd = Math.round(precioNum * (1 + factorLista) * 100) / 100;
+        precioListaFinalArs = Math.round(precioArsPayload * (1 + factorLista) * 100) / 100;
+      } else {
+        precioListaFinalArs = Math.round(precioArsPayload * (1 + factorLista) * 100) / 100;
+      }
+    }
 
     const stockMinNum = Number(formData.stock_minimo);
     if (formData.stock_minimo === '' || isNaN(stockMinNum) || stockMinNum < 0 || !Number.isInteger(stockMinNum)) {
@@ -326,7 +380,10 @@ export function useStock() {
           ? (precioReventaFinalUsd !== null ? Math.round(precioReventaFinalUsd * cotizacionEfectiva * 100) / 100 : null)
           : precioReventaFinalArs,
         precio_reventa_usd: esUsd ? precioReventaFinalUsd : null,
-        precio: esUsd ? Math.round(precioNum * cotizacionEfectiva * 100) / 100 : precioNum,
+        porcentaje_lista: factorLista,
+        precio_lista: precioListaFinalArs,
+        precio_lista_usd: esUsd ? precioListaFinalUsd : null,
+        precio: precioArsPayload,
         precio_usd: esUsd ? precioNum : null,
         cantidad: Number(formData.cantidad) || 0,
         stock_minimo: stockMinNum,
