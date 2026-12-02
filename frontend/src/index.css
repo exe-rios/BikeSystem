@@ -177,6 +177,38 @@ button {
   }
 }
 
+/* Tablas delimitadas con buena separación visual y lectura en fila */
+.tabla-delimitada {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.tabla-delimitada thead th {
+  border-bottom: 2px solid #cbd5e1;
+  border-right: 1px solid var(--borde-input);
+  vertical-align: middle;
+}
+
+.tabla-delimitada thead th:last-child,
+.tabla-delimitada tbody td:last-child {
+  border-right: none;
+}
+
+.tabla-delimitada tbody td {
+  border-bottom: 1px solid var(--borde-input);
+  border-right: 1px solid rgba(226, 232, 240, 0.85);
+  vertical-align: middle;
+}
+
+.tabla-delimitada tbody tr:nth-child(even) {
+  background-color: rgba(248, 250, 252, 0.7);
+}
+
+.tabla-delimitada tbody tr:hover {
+  background-color: rgba(239, 246, 255, 0.72) !important;
+}
+
 /* Ajuste responsivo automático para resoluciones medianas/bajas (ej. 1360x768) sin afectar 1920x1080 */
 @media screen and (max-width: 1440px), screen and (max-height: 820px) {
   html {

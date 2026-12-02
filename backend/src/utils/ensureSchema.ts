@@ -31,7 +31,10 @@ export async function asegurarEsquemaProveedoresYMoneda(): Promise<void> {
       ADD COLUMN IF NOT EXISTS porcentaje_ganancia DECIMAL(8, 4) NULL,
       ADD COLUMN IF NOT EXISTS porcentaje_reventa DECIMAL(8, 4) NULL,
       ADD COLUMN IF NOT EXISTS precio_reventa DECIMAL(10, 2) NULL,
-      ADD COLUMN IF NOT EXISTS precio_reventa_usd DECIMAL(10, 2) NULL;
+      ADD COLUMN IF NOT EXISTS precio_reventa_usd DECIMAL(10, 2) NULL,
+      ADD COLUMN IF NOT EXISTS porcentaje_lista DECIMAL(8, 4) NULL,
+      ADD COLUMN IF NOT EXISTS precio_lista DECIMAL(10, 2) NULL,
+      ADD COLUMN IF NOT EXISTS precio_lista_usd DECIMAL(10, 2) NULL;
 
     CREATE INDEX IF NOT EXISTS idx_productos_id_proveedor ON Productos(id_proveedor);
     CREATE INDEX IF NOT EXISTS idx_productos_codigo ON Productos(LOWER(codigo));
@@ -114,6 +117,15 @@ export async function asegurarEsquemaProveedoresYMoneda(): Promise<void> {
       END IF;
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_prod_precio_reventa_usd') THEN
         ALTER TABLE Productos ADD CONSTRAINT chk_prod_precio_reventa_usd CHECK (precio_reventa_usd IS NULL OR precio_reventa_usd >= 0);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_prod_porc_lista') THEN
+        ALTER TABLE Productos ADD CONSTRAINT chk_prod_porc_lista CHECK (porcentaje_lista IS NULL OR porcentaje_lista >= 0);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_prod_precio_lista') THEN
+        ALTER TABLE Productos ADD CONSTRAINT chk_prod_precio_lista CHECK (precio_lista IS NULL OR precio_lista >= 0);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_prod_precio_lista_usd') THEN
+        ALTER TABLE Productos ADD CONSTRAINT chk_prod_precio_lista_usd CHECK (precio_lista_usd IS NULL OR precio_lista_usd >= 0);
       END IF;
       IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_pago_moneda') THEN
         ALTER TABLE Pago_Proveedor ADD CONSTRAINT chk_pago_moneda CHECK (moneda IN ('ARS', 'USD'));

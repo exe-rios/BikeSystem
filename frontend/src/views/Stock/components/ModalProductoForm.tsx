@@ -49,8 +49,13 @@ export function ModalProductoForm({
   const costoNum = Number(formData.costo_usd) || 0;
   const gananciaPct = Number(formData.porcentaje_ganancia) || 0;
   const reventaPct = Number(formData.porcentaje_reventa) || 0;
+  const listaPctDefault = formData.tipo_prod === 'bicicleta' ? 12 : 10;
+  const listaPct = formData.porcentaje_lista !== '' && !isNaN(Number(formData.porcentaje_lista))
+    ? Number(formData.porcentaje_lista)
+    : listaPctDefault;
   const precioUsdNum = Number(formData.precio_usd) || 0;
   const precioReventaUsdNum = Number(formData.precio_reventa_usd) || 0;
+  const precioListaUsdNum = Number(formData.precio_lista_usd) || 0;
   const provSeleccionado = formData.id_proveedor
     ? proveedores.find(p => String(p.id_proveedor) === String(formData.id_proveedor))
     : undefined;
@@ -58,12 +63,25 @@ export function ModalProductoForm({
   const cotizacionEfectiva = usaDolarPropio ? Number(provSeleccionado!.cotizacion_dolar) : cotizacionDolar;
   const equivalenteArs = Math.round(precioUsdNum * cotizacionEfectiva * 100) / 100;
   const equivalenteReventaArs = Math.round(precioReventaUsdNum * cotizacionEfectiva * 100) / 100;
+  const equivalenteListaArs = Math.round(precioListaUsdNum * cotizacionEfectiva * 100) / 100;
   const mostrarReventa =
     formData.tipo_prod === 'repuesto' ||
     formData.tipo_prod === 'accesorio' ||
     formData.precio_reventa !== '' ||
     formData.precio_reventa_usd !== '' ||
     formData.porcentaje_reventa !== '';
+
+  const recalcularListaDesdePrecio = (nuevoPrecioStr: string, nuevoListaPctStr: string, nuevaMoneda: 'ARS' | 'USD' = formData.moneda) => {
+    const p = Number(nuevoPrecioStr);
+    const l = Number(nuevoListaPctStr);
+    if (nuevoPrecioStr === '' || isNaN(p) || p < 0 || nuevoListaPctStr === '' || isNaN(l) || l < 0) return;
+    const calculado = Math.round(p * (1 + l / 100) * 100) / 100;
+    if (nuevaMoneda === 'USD') {
+      onChangeField('precio_lista_usd', String(calculado));
+    } else {
+      onChangeField('precio_lista', String(calculado));
+    }
+  };
 
   const recalcularPrecioDesdeCosto = (nuevoCostoStr: string, nuevaGananciaStr: string, nuevaMoneda: 'ARS' | 'USD' = formData.moneda) => {
     const c = Number(nuevoCostoStr);
@@ -76,6 +94,7 @@ export function ModalProductoForm({
     } else {
       onChangeField('precio', String(calculado));
     }
+    recalcularListaDesdePrecio(String(calculado), String(formData.porcentaje_lista !== '' ? formData.porcentaje_lista : listaPctDefault), nuevaMoneda);
   };
 
   const recalcularReventaDesdeCosto = (nuevoCostoStr: string, nuevoReventaPctStr: string, nuevaMoneda: 'ARS' | 'USD' = formData.moneda) => {
@@ -162,7 +181,15 @@ export function ModalProductoForm({
               </label>
               <select
                 value={formData.tipo_prod}
-                onChange={e => onChangeField('tipo_prod', e.target.value as FormProductoData['tipo_prod'])}
+                onChange={e => {
+                  const nuevoTipo = e.target.value as FormProductoData['tipo_prod'];
+                  onChangeField('tipo_prod', nuevoTipo);
+                  const nuevoPctDefault = nuevoTipo === 'bicicleta' ? '12' : '10';
+                  if (modo === 'crear' || formData.porcentaje_lista === '' || formData.porcentaje_lista === '10' || formData.porcentaje_lista === '12' || formData.porcentaje_lista === 10 || formData.porcentaje_lista === 12) {
+                    onChangeField('porcentaje_lista', nuevoPctDefault);
+                    recalcularListaDesdePrecio(String(esUsd ? formData.precio_usd : formData.precio), nuevoPctDefault);
+                  }
+                }}
                 style={{
                   width: '100%',
                   padding: '10px',
@@ -553,7 +580,10 @@ export function ModalProductoForm({
                   max="99999999.99"
                   placeholder="0.00"
                   value={esUsd ? formData.precio_usd : formData.precio}
-                  onChange={e => onChangeField(esUsd ? 'precio_usd' : 'precio', e.target.value)}
+                  onChange={e => {
+                    onChangeField(esUsd ? 'precio_usd' : 'precio', e.target.value);
+                    recalcularListaDesdePrecio(e.target.value, String(formData.porcentaje_lista !== '' ? formData.porcentaje_lista : listaPctDefault));
+                  }}
                   style={{
                     width: '100%',
                     padding: '9px 10px',
@@ -608,6 +638,128 @@ export function ModalProductoForm({
                 <strong>Final Mostrador: {formatearMoneda(Number(formData.precio) || 0)} ARS</strong>
               </div>
             )}
+
+            {/* Precio de Lista (Tarjeta / Financiado) para Bicicletas y Repuestos */}
+            <div style={{
+              marginTop: '4px',
+              padding: '12px',
+              borderRadius: '10px',
+              border: '1px solid var(--borde-input)',
+              backgroundColor: 'var(--bg-tarjeta)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#1d4ed8', textTransform: 'uppercase' }}>
+                  Precio de Lista ({formData.tipo_prod === 'bicicleta' ? 'Bicicletas' : 'Repuestos / Accesorios'})
+                </span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--texto-mutado)' }}>
+                  Recargo sobre precio contado (por defecto +{listaPctDefault}%)
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', fontSize: '0.8rem' }}>
+                    % Recargo Lista
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="10000"
+                    placeholder={String(listaPctDefault)}
+                    value={formData.porcentaje_lista}
+                    onChange={e => {
+                      onChangeField('porcentaje_lista', e.target.value);
+                      recalcularListaDesdePrecio(String(esUsd ? formData.precio_usd : formData.precio), e.target.value);
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '9px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--borde-input)',
+                      backgroundColor: 'var(--bg-principal)',
+                      color: 'var(--texto-principal)',
+                      fontSize: '0.88rem',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', marginBottom: '5px', fontWeight: '600', fontSize: '0.8rem' }}>
+                    {esUsd ? 'Precio Lista (USD)' : 'Precio Lista (ARS $)'}
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="99999999.99"
+                    placeholder="Auto (+recargo)"
+                    value={esUsd ? formData.precio_lista_usd : formData.precio_lista}
+                    onChange={e => {
+                      const valStr = e.target.value;
+                      onChangeField(esUsd ? 'precio_lista_usd' : 'precio_lista', valStr);
+                      const v = Number(valStr);
+                      const base = esUsd ? precioUsdNum : (Number(formData.precio) || 0);
+                      if (valStr !== '' && !isNaN(v) && v >= 0 && base > 0) {
+                        const pctCalc = Math.round(((v / base) - 1) * 10000) / 100;
+                        if (pctCalc >= 0) {
+                          onChangeField('porcentaje_lista', String(pctCalc));
+                        }
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '9px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--borde-input)',
+                      backgroundColor: 'var(--bg-principal)',
+                      color: 'var(--texto-principal)',
+                      fontSize: '0.88rem',
+                      fontWeight: '700',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </div>
+              </div>
+
+              {esUsd && precioListaUsdNum > 0 && (
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.78rem',
+                  color: 'var(--texto-principal)',
+                  backgroundColor: 'var(--bg-principal)',
+                  border: '1px solid var(--borde-input)',
+                  borderRadius: '6px',
+                  padding: '6px 10px'
+                }}>
+                  <span>Contado + {listaPct}% = USD {precioListaUsdNum.toFixed(2)} × {formatearMoneda(cotizacionEfectiva)}</span>
+                  <strong>Lista Final: {formatearMoneda(equivalenteListaArs)} ARS</strong>
+                </div>
+              )}
+
+              {!esUsd && Number(formData.precio_lista) > 0 && (
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: '0.78rem',
+                  color: 'var(--texto-principal)',
+                  backgroundColor: 'var(--bg-principal)',
+                  border: '1px solid var(--borde-input)',
+                  borderRadius: '6px',
+                  padding: '6px 10px'
+                }}>
+                  <span>Fórmula: Contado {formatearMoneda(Number(formData.precio) || 0)} + {listaPct}%</span>
+                  <strong>Lista Final: {formatearMoneda(Number(formData.precio_lista) || 0)} ARS</strong>
+                </div>
+              )}
+            </div>
 
             {/* Precio de Reventa / Mayorista para Repuestos */}
             {mostrarReventa && (

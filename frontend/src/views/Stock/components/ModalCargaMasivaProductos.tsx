@@ -171,6 +171,23 @@ export function ModalCargaMasivaProductos({
       }
       if (campo === 'precio_usd') {
         actualizado.precio = undefined;
+        const pUsd = Number(valor);
+        const factorLista = actualizado.porcentaje_lista !== undefined && actualizado.porcentaje_lista !== ''
+          ? Number(actualizado.porcentaje_lista)
+          : (actualizado.tipo_prod === 'bicicleta' ? 0.12 : 0.10);
+        if (!isNaN(pUsd) && pUsd > 0) {
+          actualizado.precio_lista_usd = Math.round(pUsd * (1 + factorLista) * 100) / 100;
+          actualizado.precio_lista = undefined;
+        }
+      }
+      if (campo === 'precio') {
+        const pArs = Number(valor);
+        const factorLista = actualizado.porcentaje_lista !== undefined && actualizado.porcentaje_lista !== ''
+          ? Number(actualizado.porcentaje_lista)
+          : (actualizado.tipo_prod === 'bicicleta' ? 0.12 : 0.10);
+        if (!isNaN(pArs) && pArs > 0) {
+          actualizado.precio_lista = Math.round(pArs * (1 + factorLista) * 100) / 100;
+        }
       }
       if (campo === 'porcentaje_reventa') {
         const pct = Number(valor);
@@ -221,12 +238,19 @@ export function ModalCargaMasivaProductos({
       if (ganPct !== null) {
         const factorGan = Math.round((ganPct / 100) * 10000) / 10000;
         const ventaCalc = Math.round(costoBase * (1 + factorGan) * 100) / 100;
+        const factorLista = nuevo.porcentaje_lista !== undefined && nuevo.porcentaje_lista !== ''
+          ? Number(nuevo.porcentaje_lista)
+          : 0.10;
+        const listaCalc = Math.round(ventaCalc * (1 + factorLista) * 100) / 100;
         nuevo.porcentaje_ganancia = factorGan;
         if (esUsd) {
           nuevo.precio_usd = ventaCalc;
           nuevo.precio = undefined;
+          nuevo.precio_lista_usd = listaCalc;
+          nuevo.precio_lista = undefined;
         } else {
           nuevo.precio = ventaCalc;
+          nuevo.precio_lista = listaCalc;
         }
       }
       if (revPct !== null) {
@@ -790,7 +814,7 @@ export function ModalCargaMasivaProductos({
 
             {/* Tabla Previa Editable */}
             <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--borde-input)', borderRadius: '10px' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
+              <table className="tabla-delimitada" style={{ fontSize: '0.8rem' }}>
                 <thead>
                   <tr style={{ backgroundColor: 'var(--bg-principal)', borderBottom: '1px solid var(--borde-input)' }}>
                     <th style={{ padding: '8px' }}>#</th>
@@ -803,10 +827,11 @@ export function ModalCargaMasivaProductos({
                     <th style={{ padding: '8px' }}>Detalles Bicicleta</th>
                     <th style={{ padding: '8px' }}>Cant.</th>
                     <th style={{ padding: '8px' }}>Moneda</th>
-                    <th style={{ padding: '8px' }}>Precio Origen</th>
-                    <th style={{ padding: '8px' }}>Precio ARS Final</th>
-                    <th style={{ padding: '8px' }}>% Rev.</th>
-                    <th style={{ padding: '8px' }}>Precio Reventa</th>
+                    <th style={{ padding: '8px', borderRight: '1px solid var(--borde-input)' }}>Precio Origen</th>
+                    <th style={{ padding: '8px', borderRight: '1px solid var(--borde-input)' }}>Contado ARS</th>
+                    <th style={{ padding: '8px', borderRight: '1px solid var(--borde-input)' }}>Precio Lista</th>
+                    <th style={{ padding: '8px', borderRight: '1px solid var(--borde-input)' }}>% Rev.</th>
+                    <th style={{ padding: '8px', borderRight: '1px solid var(--borde-input)' }}>Precio Reventa</th>
                     <th style={{ padding: '8px' }}>Quitar</th>
                   </tr>
                 </thead>
@@ -965,8 +990,15 @@ export function ModalCargaMasivaProductos({
                             style={{ width: '90px', padding: '4px 6px', borderRadius: '4px', border: '1px solid var(--borde-input)', fontSize: '0.8rem' }}
                           />
                         </td>
-                        <td style={{ padding: '6px 8px', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '6px 8px', fontWeight: '700', whiteSpace: 'nowrap', borderRight: '1px solid var(--borde-input)' }}>
                           {formatearMoneda(arsCalculado)}
+                        </td>
+                        <td style={{ padding: '6px 8px', fontWeight: '700', whiteSpace: 'nowrap', color: '#1d4ed8', borderRight: '1px solid var(--borde-input)' }}>
+                          {formatearMoneda(
+                            item.precio_lista !== undefined && item.precio_lista !== ''
+                              ? Number(item.precio_lista)
+                              : (prevItem?.precio_lista ?? Math.round(arsCalculado * (item.tipo_prod === 'bicicleta' ? 1.12 : 1.10) * 100) / 100)
+                          )}
                         </td>
                         <td style={{ padding: '6px 8px' }}>
                           {item.tipo_prod !== 'bicicleta' ? (

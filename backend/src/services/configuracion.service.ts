@@ -84,13 +84,30 @@ export class ConfiguracionService {
         [String(cotizacionExacta), idOp]
       );
 
-      // Recalcular precio exacto en ARS (y precio de reventa si aplica) para productos en USD sin cotización propia en su proveedor
+      // Recalcular precio exacto en ARS (y precios de reventa / lista si aplican) para productos en USD sin cotización propia en su proveedor
       const resRecalculo = await client.query(
         `UPDATE Productos p
-         SET precio = ROUND(p.precio_usd * $1::numeric, 2),
+         SET precio = CASE
+               WHEN p.costo_usd IS NOT NULL AND p.porcentaje_ganancia IS NOT NULL
+                    AND ABS(p.precio_usd - ROUND(p.costo_usd * (1 + p.porcentaje_ganancia), 2)) <= 0.01
+                 THEN ROUND(p.costo_usd * (1 + p.porcentaje_ganancia) * $1::numeric, 2)
+               ELSE ROUND(p.precio_usd * $1::numeric, 2)
+             END,
              precio_reventa = CASE
+               WHEN p.costo_usd IS NOT NULL AND p.porcentaje_reventa IS NOT NULL
+                    AND p.precio_reventa_usd IS NOT NULL
+                    AND ABS(p.precio_reventa_usd - ROUND(p.costo_usd * (1 + p.porcentaje_reventa), 2)) <= 0.01
+                 THEN ROUND(p.costo_usd * (1 + p.porcentaje_reventa) * $1::numeric, 2)
                WHEN p.precio_reventa_usd IS NOT NULL THEN ROUND(p.precio_reventa_usd * $1::numeric, 2)
                ELSE p.precio_reventa
+             END,
+             precio_lista = CASE
+               WHEN p.costo_usd IS NOT NULL AND p.porcentaje_ganancia IS NOT NULL AND p.porcentaje_lista IS NOT NULL
+                    AND ABS(p.precio_usd - ROUND(p.costo_usd * (1 + p.porcentaje_ganancia), 2)) <= 0.01
+                 THEN ROUND(p.costo_usd * (1 + p.porcentaje_ganancia) * $1::numeric * (1 + p.porcentaje_lista), 2)
+               WHEN p.precio_lista_usd IS NOT NULL THEN ROUND(p.precio_lista_usd * $1::numeric, 2)
+               WHEN p.porcentaje_lista IS NOT NULL THEN ROUND(p.precio_usd * $1::numeric * (1 + p.porcentaje_lista), 2)
+               ELSE p.precio_lista
              END,
              updated_at = CURRENT_TIMESTAMP
          WHERE p.moneda = 'USD'

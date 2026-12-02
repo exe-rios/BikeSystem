@@ -11,7 +11,15 @@ interface StockTablaProps {
   onReactivar: (id: number, nombre: string) => void;
 }
 
-/** Tabla de productos con estado de stock, precios y acciones de edición/baja. */
+function formatearPorcentaje(val: number | string | null | undefined): string | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  if (isNaN(num) || !isFinite(num)) return null;
+  const pct = num <= 10 ? Math.round(num * 10000) / 100 : Math.round(num * 100) / 100;
+  return `+${pct}%`;
+}
+
+/** Tabla de productos con columnas claramente delimitadas, precios (Contado, Lista y Revendedor), stock y acciones. */
 export function StockTabla({
   productos,
   cargando,
@@ -21,6 +29,7 @@ export function StockTabla({
   onReactivar
 }: StockTablaProps) {
   const { puedeEditarProducto, puedeEliminarProducto } = usePermisos();
+
   const getBadgeDisponibilidad = (p: Producto) => {
     const estado = p.estado_stock || 'optimo';
 
@@ -48,54 +57,85 @@ export function StockTabla({
     };
   };
 
+  const getBadgeCategoria = (tipo: Producto['tipo_prod']) => {
+    if (tipo === 'bicicleta') {
+      return {
+        bg: 'rgba(37, 99, 235, 0.1)',
+        color: '#1d4ed8',
+        border: 'rgba(37, 99, 235, 0.22)'
+      };
+    }
+    if (tipo === 'accesorio') {
+      return {
+        bg: 'rgba(124, 58, 237, 0.09)',
+        color: '#6d28d9',
+        border: 'rgba(124, 58, 237, 0.22)'
+      };
+    }
+    return {
+      bg: '#f1f5f9',
+      color: '#334155',
+      border: '#cbd5e1'
+    };
+  };
+
+  const thBase: React.CSSProperties = {
+    padding: '11px 14px',
+    fontSize: '0.75rem',
+    fontWeight: '700',
+    color: 'var(--texto-mutado)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.03em',
+    whiteSpace: 'nowrap'
+  };
+
   return (
     <div style={{
       backgroundColor: 'var(--bg-tarjeta)',
-      border: '1px solid var(--borde-input)',
+      border: '1px solid #cbd5e1',
       borderRadius: '12px',
-      overflowX: 'auto'
+      overflowX: 'auto',
+      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
     }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+      <table className="tabla-delimitada" style={{ minWidth: '1080px' }}>
         <thead>
-          <tr style={{ backgroundColor: 'var(--bg-principal)', borderBottom: '1px solid var(--borde-input)' }}>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase', width: '130px' }}>
+          <tr style={{ backgroundColor: 'var(--bg-principal)' }}>
+            <th style={{ ...thBase, width: '108px' }}>
               Código / ID
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase' }}>
+            <th style={{ ...thBase, minWidth: '250px' }}>
               Artículo / Especificaciones
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase' }}>
+            <th style={{ ...thBase, width: '104px', textAlign: 'center' }}>
               Categoría
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase' }}>
-              Precio Venta
+            <th style={{ ...thBase, width: '150px', textAlign: 'right' }}>
+              <div>Precio Contado</div>
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase' }}>
-              Precio Revendedor
+            <th style={{ ...thBase, width: '150px', textAlign: 'right', backgroundColor: 'rgba(37, 99, 235, 0.06)', color: '#1e40af' }}>
+              <div>Precio Lista</div>
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase', textAlign: 'center' }}>
-              Stock / Mínimo
+            <th style={{ ...thBase, width: '146px', textAlign: 'right', backgroundColor: 'rgba(217, 119, 6, 0.06)', color: '#92400e' }}>
+              <div>Precio Revendedor</div>
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase', textAlign: 'center' }}>
-              Disponibilidad
+            <th style={{ ...thBase, width: '128px', textAlign: 'center' }}>
+              Stock y Estado
             </th>
-            <th style={{ padding: '12px 16px', fontSize: '0.8rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase', textAlign: 'right' }}>
-              <div style={{ display: 'inline-block', width: '122px', textAlign: 'center' }}>
-                Acciones
-              </div>
+            <th style={{ ...thBase, width: '136px', textAlign: 'center' }}>
+              Acciones
             </th>
           </tr>
         </thead>
         <tbody>
           {cargando ? (
             <tr>
-              <td colSpan={8} style={{ padding: '36px', textAlign: 'center', color: 'var(--texto-mutado)' }}>
+              <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: 'var(--texto-mutado)' }}>
                 Cargando inventario...
               </td>
             </tr>
           ) : productos.length === 0 ? (
             <tr>
-              <td colSpan={8} style={{ padding: '36px', textAlign: 'center', color: 'var(--texto-mutado)' }}>
+              <td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: 'var(--texto-mutado)' }}>
                 {busqueda && busqueda.trim() ? (
                   <div>
                     <div style={{ fontWeight: '600', color: 'var(--texto-principal)', marginBottom: '4px', fontSize: '0.95rem' }}>
@@ -114,72 +154,113 @@ export function StockTabla({
             productos.map(p => {
               const esActivo = p.activo !== false;
               const badge = getBadgeDisponibilidad(p);
+              const catBadge = getBadgeCategoria(p.tipo_prod);
               const cant = Number(p.cantidad) || 0;
               const min = Number(p.stock_minimo) || 0;
+
+              const precioContadoNum = Number(p.precio) || 0;
+              const tieneLista = p.precio_lista !== null && p.precio_lista !== undefined && Number(p.precio_lista) > 0;
+              const precioListaNum = tieneLista ? Number(p.precio_lista) : null;
+              const pctListaTexto = formatearPorcentaje(p.porcentaje_lista)
+                || (precioListaNum && precioContadoNum > 0
+                  ? `+${Math.round(((precioListaNum / precioContadoNum) - 1) * 10000) / 100}%`
+                  : null);
+
+              const tieneReventa = p.precio_reventa !== null && p.precio_reventa !== undefined && Number(p.precio_reventa) > 0;
+              const pctReventaTexto = formatearPorcentaje(p.porcentaje_reventa);
+              const pctGananciaTexto = formatearPorcentaje(p.porcentaje_ganancia);
 
               return (
                 <tr
                   key={p.id_producto}
                   style={{
-                    borderBottom: '1px solid var(--borde-input)',
-                    backgroundColor: !esActivo ? 'rgba(148, 163, 184, 0.05)' : 'transparent',
-                    opacity: !esActivo ? 0.75 : 1
+                    backgroundColor: !esActivo ? 'rgba(148, 163, 184, 0.08)' : undefined,
+                    opacity: !esActivo ? 0.72 : 1
                   }}
                 >
-                  {/* Código / ID */}
-                  <td style={{ padding: '12px 16px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                  {/* 1. Código / ID */}
+                  <td style={{ padding: '12px 14px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                     {p.codigo ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                        <span style={{ fontWeight: '700', fontSize: '0.84rem', color: 'var(--texto-principal)' }} title={`Código: ${p.codigo}`}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <span
+                          style={{ fontWeight: '700', fontSize: '0.82rem', color: 'var(--texto-principal)' }}
+                          title={`Código: ${p.codigo}`}
+                        >
                           {p.codigo}
                         </span>
                         <span style={{ fontSize: '0.72rem', color: 'var(--texto-mutado)' }}>
-                          #{p.id_producto}
+                          ID #{p.id_producto}
                         </span>
                       </div>
                     ) : (
-                      <span style={{ color: 'var(--texto-mutado)', fontWeight: '700', fontSize: '0.88rem' }}>
+                      <span style={{ color: 'var(--texto-mutado)', fontWeight: '700', fontSize: '0.84rem' }}>
                         #{p.id_producto}
                       </span>
                     )}
                   </td>
 
-                  {/* Artículo */}
-                  <td style={{ padding: '12px 16px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontWeight: '700', color: esActivo ? 'var(--texto-principal)' : 'var(--texto-mutado)', fontSize: '0.92rem' }}>
+                  {/* 2. Artículo / Especificaciones */}
+                  <td style={{ padding: '12px 14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{
+                        fontWeight: '700',
+                        color: esActivo ? 'var(--texto-principal)' : 'var(--texto-mutado)',
+                        fontSize: '0.9rem',
+                        lineHeight: 1.3
+                      }}>
                         {p.nombre}
                       </span>
                       {!esActivo && (
-                        <span style={{ fontSize: '0.68rem', backgroundColor: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', padding: '1px 6px', borderRadius: '4px', fontWeight: '700' }}>
+                        <span style={{
+                          fontSize: '0.67rem',
+                          backgroundColor: '#f1f5f9',
+                          color: '#64748b',
+                          border: '1px solid #cbd5e1',
+                          padding: '1px 6px',
+                          borderRadius: '4px',
+                          fontWeight: '700'
+                        }}>
                           Inactivo
                         </span>
                       )}
                     </div>
 
                     {(p.marca || p.modelo || p.proveedor_nombre) && (
-                      <div style={{ fontSize: '0.8rem', color: 'var(--texto-mutado)', marginTop: '2px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        {(p.marca || p.modelo) && <span>{p.marca} {p.modelo}</span>}
+                      <div style={{
+                        fontSize: '0.77rem',
+                        color: 'var(--texto-mutado)',
+                        marginTop: '4px',
+                        display: 'flex',
+                        gap: '6px',
+                        flexWrap: 'wrap',
+                        alignItems: 'center'
+                      }}>
+                        {(p.marca || p.modelo) && (
+                          <span style={{ fontWeight: '500' }}>
+                            {[p.marca, p.modelo].filter(Boolean).join(' • ')}
+                          </span>
+                        )}
                         {p.proveedor_nombre && (
                           <span style={{
-                            fontSize: '0.72rem',
+                            fontSize: '0.7rem',
                             backgroundColor: 'rgba(13, 148, 136, 0.1)',
                             color: '#0f766e',
+                            border: '1px solid rgba(13, 148, 136, 0.22)',
                             padding: '1px 6px',
                             borderRadius: '4px',
                             fontWeight: '600'
                           }}>
-                            Prov: {p.proveedor_nombre}
+                            {p.proveedor_nombre}
                           </span>
                         )}
                       </div>
                     )}
 
                     {p.tipo_prod === 'bicicleta' && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '5px', flexWrap: 'wrap' }}>
                         {p.genero && (
                           <span style={{
-                            fontSize: '0.7rem',
+                            fontSize: '0.69rem',
                             backgroundColor: 'rgba(99, 102, 241, 0.1)',
                             color: '#4f46e5',
                             padding: '1px 6px',
@@ -191,7 +272,7 @@ export function StockTabla({
                         )}
                         {p.talle && (
                           <span style={{
-                            fontSize: '0.7rem',
+                            fontSize: '0.69rem',
                             backgroundColor: 'rgba(16, 185, 129, 0.12)',
                             color: '#047857',
                             padding: '1px 6px',
@@ -204,132 +285,196 @@ export function StockTabla({
                         )}
                         {p.rodado && (
                           <span style={{
-                            fontSize: '0.7rem',
+                            fontSize: '0.69rem',
                             backgroundColor: 'rgba(59, 130, 246, 0.1)',
                             color: '#1d4ed8',
                             padding: '1px 6px',
                             borderRadius: '4px',
                             fontWeight: '600'
                           }}>
-                            Rodado {p.rodado}
+                            Rod. {p.rodado}
                           </span>
                         )}
                         {p.color && (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--texto-mutado)' }}>
-                            • Color {p.color}
+                          <span style={{ fontSize: '0.71rem', color: 'var(--texto-mutado)' }}>
+                            • {p.color}
                           </span>
                         )}
                       </div>
                     )}
                   </td>
 
-                  {/* Categoría */}
-                  <td style={{ padding: '12px 16px' }}>
+                  {/* 3. Categoría */}
+                  <td style={{ padding: '12px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                     <span style={{
-                      fontSize: '0.75rem',
+                      fontSize: '0.73rem',
                       fontWeight: '700',
-                      padding: '3px 8px',
+                      padding: '3px 9px',
                       borderRadius: '6px',
                       textTransform: 'capitalize',
-                      backgroundColor: p.tipo_prod === 'bicicleta' ? 'rgba(37, 99, 235, 0.1)' : 'var(--bg-principal)',
-                      color: p.tipo_prod === 'bicicleta' ? 'var(--azul-oscuro)' : 'var(--texto-principal)'
+                      backgroundColor: catBadge.bg,
+                      color: catBadge.color,
+                      border: `1px solid ${catBadge.border}`,
+                      display: 'inline-block'
                     }}>
                       {p.tipo_prod}
                     </span>
                   </td>
 
-                  {/* Precio Venta (Público) */}
-                  <td style={{ padding: '12px 16px', fontWeight: '700', color: 'var(--texto-principal)', fontSize: '0.92rem' }}>
-                    <div>{formatearMoneda(p.precio)}</div>
-                    {p.costo_usd !== null && p.costo_usd !== undefined && Number(p.costo_usd) > 0 && (
-                      <div style={{ fontSize: '0.73rem', color: 'var(--texto-mutado)', fontWeight: '600', marginTop: '2px' }}>
-                        Costo: {p.moneda === 'USD' ? 'USD ' : '$'}
-                        {Number(p.costo_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        {p.porcentaje_ganancia !== null && p.porcentaje_ganancia !== undefined && (
-                          <> (+{Number(p.porcentaje_ganancia) <= 10 ? Math.round(Number(p.porcentaje_ganancia) * 10000) / 100 : Math.round(Number(p.porcentaje_ganancia) * 100) / 100}%)</>
-                        )}
+                  {/* 4. Precio Contado (Público) */}
+                  <td
+                    style={{
+                      padding: '12px 14px',
+                      textAlign: 'right',
+                      whiteSpace: 'nowrap',
+                      fontVariantNumeric: 'tabular-nums'
+                    }}
+                    title={
+                      p.costo_usd !== null && p.costo_usd !== undefined && Number(p.costo_usd) > 0
+                        ? `Costo ${p.moneda === 'USD' ? 'USD ' : '$'}${Number(p.costo_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${pctGananciaTexto ? ` (${pctGananciaTexto})` : ''}`
+                        : undefined
+                    }
+                  >
+                    <div style={{ fontWeight: '800', color: 'var(--texto-principal)', fontSize: '0.92rem' }}>
+                      {formatearMoneda(p.precio)}
+                    </div>
+                    {p.moneda === 'USD' && p.precio_usd !== null && p.precio_usd !== undefined ? (
+                      <div style={{ fontSize: '0.7rem', color: '#0369a1', fontWeight: '600', marginTop: '3px' }}>
+                        USD {Number(p.precio_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {p.proveedor_cotizacion_dolar ? ` • $${Number(p.proveedor_cotizacion_dolar).toLocaleString('es-AR')}` : ''}
                       </div>
-                    )}
-                    {p.moneda === 'USD' && p.precio_usd !== null && p.precio_usd !== undefined && (
-                      <div style={{ fontSize: '0.73rem', color: 'var(--texto-principal)', fontWeight: '600', marginTop: '1px' }}>
-                        Venta USD {Number(p.precio_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        {p.proveedor_cotizacion_dolar ? ` • Dólar $${Number(p.proveedor_cotizacion_dolar).toLocaleString('es-AR')}` : ''}
+                    ) : p.costo_usd !== null && p.costo_usd !== undefined && Number(p.costo_usd) > 0 ? (
+                      <div style={{ fontSize: '0.7rem', color: 'var(--texto-mutado)', fontWeight: '500', marginTop: '3px' }}>
+                        Costo ${Number(p.costo_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {pctGananciaTexto ? ` (${pctGananciaTexto})` : ''}
                       </div>
-                    )}
+                    ) : null}
                   </td>
 
-                  {/* Precio Revendedor (Mayorista) */}
-                  <td style={{ padding: '12px 16px', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
-                    {p.precio_reventa !== null && p.precio_reventa !== undefined && Number(p.precio_reventa) > 0 ? (
-                      <div>
-                        <div style={{ fontWeight: '700', color: 'var(--texto-principal)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          <span>{formatearMoneda(p.precio_reventa)}</span>
-                          {p.porcentaje_reventa !== null && p.porcentaje_reventa !== undefined && (
+                  {/* 5. Precio Lista */}
+                  <td style={{
+                    padding: '12px 14px',
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                    backgroundColor: 'rgba(37, 99, 235, 0.025)'
+                  }}>
+                    {precioListaNum !== null ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
+                        <span style={{ fontWeight: '800', color: '#1e40af', fontSize: '0.92rem' }}>
+                          {formatearMoneda(precioListaNum)}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'flex-end' }}>
+                          {pctListaTexto && (
                             <span style={{
-                              fontSize: '0.7rem',
-                              backgroundColor: 'var(--bg-principal)',
-                              color: 'var(--texto-mutado)',
-                              border: '1px solid var(--borde-input)',
-                              padding: '1px 6px',
+                              fontSize: '0.67rem',
+                              backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                              color: '#1d4ed8',
+                              border: '1px solid rgba(37, 99, 235, 0.2)',
+                              padding: '1px 5px',
                               borderRadius: '4px',
                               fontWeight: '700'
                             }}>
-                              +{Number(p.porcentaje_reventa) <= 10 ? Math.round(Number(p.porcentaje_reventa) * 10000) / 100 : Math.round(Number(p.porcentaje_reventa) * 100) / 100}%
+                              {pctListaTexto}
+                            </span>
+                          )}
+                          {p.moneda === 'USD' && p.precio_lista_usd !== null && p.precio_lista_usd !== undefined && (
+                            <span style={{ fontSize: '0.69rem', color: 'var(--texto-mutado)', fontWeight: '600' }}>
+                              USD {Number(p.precio_lista_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           )}
                         </div>
-                        {p.moneda === 'USD' && p.precio_reventa_usd !== null && p.precio_reventa_usd !== undefined && (
-                          <div style={{ fontSize: '0.73rem', color: 'var(--texto-mutado)', fontWeight: '600', marginTop: '2px' }}>
-                            USD {Number(p.precio_reventa_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </div>
-                        )}
                       </div>
-                    ) : p.tipo_prod === 'bicicleta' ? (
-                      <span style={{ fontSize: '0.82rem', color: 'var(--texto-mutado)' }}>—</span>
                     ) : (
-                      <span style={{ fontSize: '0.8rem', color: 'var(--texto-mutado)' }}>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--texto-mutado)' }}>
                         Sin definir
                       </span>
                     )}
                   </td>
 
-                  {/* Stock Actual / Mínimo */}
-                  <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                    <span style={{
-                      fontWeight: '800',
-                      fontSize: '0.95rem',
-                      color: cant <= 0 ? '#991b1b' : (min > 0 && cant <= min ? '#dc2626' : 'var(--texto-principal)')
-                    }}>
-                      {cant} {cant === 1 ? 'unidad' : 'unidades'}
-                    </span>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--texto-mutado)', marginLeft: '4px' }}>
-                      {min > 0 ? `/ mín ${min}` : '(sin alerta)'}
-                    </span>
+                  {/* 6. Precio Revendedor (Mayorista) */}
+                  <td style={{
+                    padding: '12px 14px',
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                    backgroundColor: 'rgba(217, 119, 6, 0.025)'
+                  }}>
+                    {tieneReventa ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
+                        <span style={{ fontWeight: '700', color: '#92400e', fontSize: '0.9rem' }}>
+                          {formatearMoneda(p.precio_reventa)}
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', justifyContent: 'flex-end' }}>
+                          {pctReventaTexto && (
+                            <span style={{
+                              fontSize: '0.67rem',
+                              backgroundColor: 'rgba(217, 119, 6, 0.1)',
+                              color: '#b45309',
+                              border: '1px solid rgba(217, 119, 6, 0.22)',
+                              padding: '1px 5px',
+                              borderRadius: '4px',
+                              fontWeight: '700'
+                            }}>
+                              {pctReventaTexto}
+                            </span>
+                          )}
+                          {p.moneda === 'USD' && p.precio_reventa_usd !== null && p.precio_reventa_usd !== undefined && (
+                            <span style={{ fontSize: '0.69rem', color: 'var(--texto-mutado)', fontWeight: '600' }}>
+                              USD {Number(p.precio_reventa_usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : p.tipo_prod === 'bicicleta' ? (
+                      <span style={{ fontSize: '0.82rem', color: '#94a3b8' }} title="Las bicicletas no utilizan precio mayorista">
+                        —
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.78rem', color: 'var(--texto-mutado)' }}>
+                        Sin definir
+                      </span>
+                    )}
                   </td>
 
-                  {/* Disponibilidad */}
-                  <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                    <span style={{
-                      backgroundColor: badge.bg,
-                      color: badge.color,
-                      border: `1px solid ${badge.border}`,
-                      padding: '3px 10px',
-                      borderRadius: '12px',
-                      fontSize: '0.75rem',
-                      fontWeight: '700'
-                    }}>
-                      {badge.label}
-                    </span>
+                  {/* 7. Stock y Estado */}
+                  <td style={{ padding: '12px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '5px' }}>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{
+                          fontWeight: '800',
+                          fontSize: '0.92rem',
+                          color: cant <= 0 ? '#991b1b' : (min > 0 && cant <= min ? '#c2410c' : 'var(--texto-principal)')
+                        }}>
+                          {cant} un.
+                        </span>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--texto-mutado)' }}>
+                          {min > 0 ? `(mín ${min})` : ''}
+                        </span>
+                      </div>
+                      <span style={{
+                        backgroundColor: badge.bg,
+                        color: badge.color,
+                        border: `1px solid ${badge.border}`,
+                        padding: '2px 9px',
+                        borderRadius: '10px',
+                        fontSize: '0.7rem',
+                        fontWeight: '700',
+                        lineHeight: 1.3
+                      }}>
+                        {badge.label}
+                      </span>
+                    </div>
                   </td>
 
-                  {/* Acciones */}
-                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                  {/* 8. Acciones */}
+                  <td style={{ padding: '12px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                     {!puedeEditarProducto && !puedeEliminarProducto ? (
-                      <span style={{ fontSize: '0.78rem', color: 'var(--texto-mutado)', fontStyle: 'italic' }}>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--texto-mutado)', fontStyle: 'italic' }}>
                         Solo lectura
                       </span>
                     ) : (
-                      <div style={{ display: 'inline-flex', gap: '6px', justifyContent: 'flex-end', alignItems: 'center' }}>
+                      <div style={{ display: 'inline-flex', gap: '6px', justifyContent: 'center', alignItems: 'center' }}>
                         {esActivo ? (
                           <>
                             {puedeEditarProducto && (
@@ -338,13 +483,13 @@ export function StockTabla({
                                 onClick={() => onEditar(p)}
                                 style={{
                                   backgroundColor: 'rgba(37, 99, 235, 0.08)',
-                                  color: 'var(--azul-oscuro)',
-                                  border: '1px solid rgba(37, 99, 235, 0.2)',
+                                  color: '#1d4ed8',
+                                  border: '1px solid rgba(37, 99, 235, 0.25)',
                                   borderRadius: '6px',
                                   padding: '5px 0',
-                                  width: '58px',
+                                  width: '56px',
                                   textAlign: 'center',
-                                  fontSize: '0.78rem',
+                                  fontSize: '0.76rem',
                                   fontWeight: '600',
                                   cursor: 'pointer'
                                 }}
@@ -358,14 +503,14 @@ export function StockTabla({
                                 type="button"
                                 onClick={() => p.id_producto && onEliminar(p.id_producto, p.nombre)}
                                 style={{
-                                  backgroundColor: 'rgba(37, 99, 235, 0.08)',
-                                  color: 'var(--azul-oscuro)',
-                                  border: '1px solid rgba(37, 99, 235, 0.2)',
+                                  backgroundColor: 'rgba(220, 38, 38, 0.06)',
+                                  color: '#b91c1c',
+                                  border: '1px solid rgba(220, 38, 38, 0.22)',
                                   borderRadius: '6px',
                                   padding: '5px 0',
-                                  width: '58px',
+                                  width: '52px',
                                   textAlign: 'center',
-                                  fontSize: '0.78rem',
+                                  fontSize: '0.76rem',
                                   fontWeight: '600',
                                   cursor: 'pointer'
                                 }}
@@ -382,12 +527,12 @@ export function StockTabla({
                               style={{
                                 backgroundColor: 'rgba(16, 185, 129, 0.08)',
                                 color: '#059669',
-                                border: '1px solid rgba(16, 185, 129, 0.2)',
+                                border: '1px solid rgba(16, 185, 129, 0.25)',
                                 borderRadius: '6px',
                                 padding: '5px 0',
-                                width: '122px',
+                                width: '114px',
                                 textAlign: 'center',
-                                fontSize: '0.78rem',
+                                fontSize: '0.76rem',
                                 fontWeight: '700',
                                 cursor: 'pointer'
                               }}
@@ -395,7 +540,7 @@ export function StockTabla({
                               Reactivar
                             </button>
                           ) : (
-                            <span style={{ fontSize: '0.78rem', color: 'var(--texto-mutado)', fontStyle: 'italic' }}>
+                            <span style={{ fontSize: '0.76rem', color: 'var(--texto-mutado)', fontStyle: 'italic' }}>
                               Inactivo
                             </span>
                           )

@@ -360,9 +360,10 @@ function buscarIndiceColumna(headers: string[], aliases: string[], excluirIndice
 const SUBHEADERS_CONOCIDOS = new Set([
   'valor_en_dolares', 'valor_dolares', 'valor_dolar', 'costo_usd', 'costo_dolares',
   'valor_en_pesos', 'valor_pesos', 'costo_pesos', 'costo_ars',
-  'valor_publico', 'valor_al_publico', 'precio_publico', 'precio_venta',
-  'valor_reventa', 'precio_reventa', 'ganancia', 'porcentaje_ganancia',
-  'porcentaje_reventa', 'porc_reventa'
+  'valor_publico', 'valor_al_publico', 'valor_contado', 'precio_publico', 'precio_venta',
+  'valor_lista', 'precio_lista',
+  'valor_reventa', 'precio_reventa', 'reventa', 'ganancia', 'porcentaje_ganancia',
+  'porcentaje_reventa', 'porc_reventa', 'porc'
 ]);
 
 function parsearHojaMatriz(
@@ -472,10 +473,18 @@ function parsearHojaMatriz(
     [
       'valor_publico', 'valor_al_publico', 'valor_contado', 'precio_publico', 'precio_bonif', 'precio_bonificado',
       'precio_neto', 'precio_unitario', 'precio_venta', 'precio_ars', 'precio_pesos',
-      'precio_en_pesos', 'precio_contado', 'precio_lista', 'valor_lista', 'pvp', 'precio', 'valor', 'importe', 'price'
+      'precio_en_pesos', 'precio_contado', 'pvp', 'precio', 'valor', 'importe', 'price'
     ],
     colsPrecioUsadas
   );
+  if (idxValorPublico !== -1) colsPrecioUsadas.add(idxValorPublico);
+
+  const idxValorLista = buscarIndiceColumna(
+    headersCombinados,
+    ['valor_lista', 'precio_lista', 'precio_de_lista', 'lista'],
+    colsPrecioUsadas
+  );
+  if (idxValorLista !== -1) colsPrecioUsadas.add(idxValorLista);
 
   // Buscar % reventa inmediatamente anterior a valor reventa (en hojas como COMUNES el sub-encabezado puede venir vacío)
   let idxPorcReventa = -1;
@@ -524,6 +533,12 @@ function parsearHojaMatriz(
     const costoArs = idxCostoArs !== -1 ? parsearNumeroFlexible(row[idxCostoArs]) : 0;
     const precioUsdDirecto = idxPrecioUsd !== -1 ? parsearNumeroFlexible(row[idxPrecioUsd]) : 0;
     const valorPublico = idxValorPublico !== -1 ? parsearNumeroFlexible(row[idxValorPublico]) : 0;
+    const valorListaExplicito = idxValorLista !== -1 ? parsearNumeroFlexible(row[idxValorLista]) : 0;
+    const valorListaSinHeader =
+      idxValorLista === -1 && idxValorPublico !== -1 && !(headersCombinados[idxValorPublico + 1])
+        ? parsearNumeroFlexible(row[idxValorPublico + 1])
+        : 0;
+    const valorListaRaw = valorListaExplicito > 0 ? valorListaExplicito : valorListaSinHeader;
     const gananciaRaw = idxGanancia !== -1 ? parsearNumeroFlexible(row[idxGanancia]) : 0;
     const valorReventaRaw = idxValorReventa !== -1 ? parsearNumeroFlexible(row[idxValorReventa]) : 0;
     const porcReventaRaw = idxPorcReventa !== -1 && row[idxPorcReventa] !== null && row[idxPorcReventa] !== undefined && String(row[idxPorcReventa]).trim() !== ''
@@ -574,6 +589,9 @@ function parsearHojaMatriz(
     let porcentajeReventaFinal: number | undefined = undefined;
     let precioReventaArsFinal: number | undefined = undefined;
     let precioReventaUsdFinal: number | undefined = undefined;
+    let porcentajeListaFinal: number | undefined = undefined;
+    let precioListaArsFinal: number | undefined = undefined;
+    let precioListaUsdFinal: number | undefined = undefined;
 
     if (porcReventaRaw >= 0) {
       porcentajeReventaFinal = porcReventaRaw > 10
@@ -581,10 +599,20 @@ function parsearHojaMatriz(
         : Math.round(porcReventaRaw * 10000) / 10000;
     }
 
+    // Si la planilla trae costo en dólares (ej. VALOR EN DOLARES) y no fuerza moneda ARS explícita, guardar en USD para que recalcule con el dólar
     const usarFlujoCostoUsd =
       costoUsd > 0 &&
-      !monedaExplicitaArs &&
-      (monedaExplicitaUsd || monedaDefault === 'USD' || precioArsBase <= 0);
+      !monedaExplicitaArs;
+
+    // Validar que el valor de lista del Excel sea coherente (>= contado y <= contado * 2) para evitar talles sueltos (ej. 44)
+    const valorListaValido =
+      valorListaRaw > 0 &&
+      precioArsBase > 0 &&
+      valorListaRaw >= precioArsBase &&
+      valorListaRaw <= precioArsBase * 2
+        ? valorListaRaw
+        : 0;
+    const factorListaDefault = tipo_prod === 'bicicleta' ? 0.12 : 0.10;
 
     if (usarFlujoCostoUsd) {
       monedaFinal = 'USD';
@@ -611,18 +639,34 @@ function parsearHojaMatriz(
         precioReventaArsFinal = redondear2(valorReventaRaw);
         precioReventaUsdFinal = redondear2(valorReventaRaw / dolarEfectivo);
       }
+
+      if (valorListaValido > 0 && dolarEfectivo > 0) {
+        precioListaArsFinal = redondear2(valorListaValido);
+        precioListaUsdFinal = redondear2(valorListaValido / dolarEfectivo);
+        porcentajeListaFinal = precioArsFinal > 0
+          ? Math.round(((valorListaValido / precioArsFinal) - 1) * 10000) / 10000
+          : factorListaDefault;
+      } else if (precioUsdFinal > 0) {
+        porcentajeListaFinal = factorListaDefault;
+        precioListaUsdFinal = redondear2(precioUsdFinal * (1 + factorListaDefault));
+        precioListaArsFinal = precioArsFinal > 0 ? redondear2(precioArsFinal * (1 + factorListaDefault)) : undefined;
+      }
     } else if (precioUsdDirecto > 0 && !monedaExplicitaArs) {
       monedaFinal = 'USD';
       precioUsdFinal = redondear2(precioUsdDirecto);
       if (valorReventaRaw > 0) {
         precioReventaArsFinal = redondear2(valorReventaRaw);
       }
+      porcentajeListaFinal = factorListaDefault;
+      precioListaUsdFinal = redondear2(precioUsdFinal * (1 + factorListaDefault));
     } else if (monedaFinal === 'USD' && precioArsBase > 0) {
       precioUsdFinal = redondear2(precioArsBase);
       precioArsFinal = 0;
       if (valorReventaRaw > 0) {
         precioReventaUsdFinal = redondear2(valorReventaRaw);
       }
+      porcentajeListaFinal = factorListaDefault;
+      precioListaUsdFinal = redondear2(precioUsdFinal * (1 + factorListaDefault));
     } else {
       if (monedaExplicitaArs && costoUsd > 0) {
         costoUsdFinal = redondear2(costoUsd);
@@ -632,6 +676,15 @@ function parsearHojaMatriz(
       }
       if (valorReventaRaw > 0) {
         precioReventaArsFinal = redondear2(valorReventaRaw);
+      }
+      if (valorListaValido > 0) {
+        precioListaArsFinal = redondear2(valorListaValido);
+        porcentajeListaFinal = precioArsFinal > 0
+          ? Math.round(((valorListaValido / precioArsFinal) - 1) * 10000) / 10000
+          : factorListaDefault;
+      } else if (precioArsFinal > 0) {
+        porcentajeListaFinal = factorListaDefault;
+        precioListaArsFinal = redondear2(precioArsFinal * (1 + factorListaDefault));
       }
     }
 
@@ -661,6 +714,9 @@ function parsearHojaMatriz(
       porcentaje_reventa: porcentajeReventaFinal,
       precio_reventa: precioReventaArsFinal,
       precio_reventa_usd: precioReventaUsdFinal,
+      porcentaje_lista: porcentajeListaFinal,
+      precio_lista: precioListaArsFinal,
+      precio_lista_usd: precioListaUsdFinal,
       moneda: monedaFinal,
       color: (colorRaw || (esBici ? attrs.color : '') || '').slice(0, 30) || undefined,
       rodado: (rodadoRaw || (esBici ? attrs.rodado : '') || '').slice(0, 20) || undefined,

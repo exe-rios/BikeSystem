@@ -2,7 +2,7 @@
   "name": "frontend",
   "private": true,
   "main": "dist-electron/main.js",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Sistema de gestión integral para bicicleterías",
   "author": "BikeSystem Team",
   "type": "module",

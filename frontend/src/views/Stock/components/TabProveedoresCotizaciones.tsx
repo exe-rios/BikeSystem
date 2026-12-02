@@ -444,7 +444,7 @@ export function TabProveedoresCotizaciones({
         borderRadius: '12px',
         overflowX: 'auto'
       }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+        <table className="tabla-delimitada">
           <thead>
             <tr style={{ backgroundColor: 'var(--bg-principal)', borderBottom: '1px solid var(--borde-input)' }}>
               <th style={{ padding: '12px 16px', fontSize: '0.78rem', fontWeight: '700', color: 'var(--texto-mutado)', textTransform: 'uppercase' }}>
