@@ -17,6 +17,7 @@ interface TabProveedoresCotizacionesProps {
     cuit?: string;
     telefono?: string;
   }) => Promise<void>;
+  onEliminarProveedor: (idProveedor: number) => Promise<void>;
   onAplicarAumentoDirecto: (idProveedor: number, porcentaje: number) => Promise<AumentoMasivoResponse>;
   onAbrirAumento: (idProveedor: number, porcentajeInicial: string) => void;
   onAbrirCargaMasiva: (idProveedor: number) => void;
@@ -31,6 +32,7 @@ export function TabProveedoresCotizaciones({
   onGuardarDolarBase,
   onGuardarDolarProveedor,
   onCrearProveedor,
+  onEliminarProveedor,
   onAplicarAumentoDirecto,
   onAbrirAumento,
   onAbrirCargaMasiva,
@@ -47,6 +49,7 @@ export function TabProveedoresCotizaciones({
   const [porcentajesEditados, setPorcentajesEditados] = useState<Record<number, string>>({});
   const [guardandoProvId, setGuardandoProvId] = useState<number | null>(null);
   const [aplicandoAumentoId, setAplicandoAumentoId] = useState<number | null>(null);
+  const [eliminandoProvId, setEliminandoProvId] = useState<number | null>(null);
 
   const [mostrarNuevo, setMostrarNuevo] = useState(false);
   const [nombreNuevo, setNombreNuevo] = useState('');
@@ -162,6 +165,38 @@ export function TabProveedoresCotizaciones({
       setFeedback({ tipo: 'error', texto: err instanceof Error ? err.message : 'Error al aplicar aumento al proveedor.' });
     } finally {
       setAplicandoAumentoId(null);
+    }
+  };
+
+  const handleEliminarFila = async (prov: Proveedor) => {
+    if (!prov.id_proveedor) return;
+    setFeedback(null);
+    const cantTotal = prov.productos_count ?? 0;
+    const detalleProductos = cantTotal > 0
+      ? `\n\nTiene ${cantTotal} artículo(s) asociado(s): los productos NO se borran, solo quedarán sin proveedor asignado.`
+      : '';
+    if (
+      !window.confirm(
+        `¿Seguro que querés eliminar el proveedor "${prov.nombre_empresa}"?${detalleProductos}\n\n(Si tiene pagos o compromisos registrados, el sistema impedirá eliminarlo por seguridad).`
+      )
+    ) {
+      return;
+    }
+
+    setEliminandoProvId(prov.id_proveedor);
+    try {
+      await onEliminarProveedor(prov.id_proveedor);
+      setFeedback({
+        tipo: 'exito',
+        texto: `Proveedor "${prov.nombre_empresa}" eliminado correctamente.`
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        tipo: 'error',
+        texto: err instanceof Error ? err.message : 'No se pudo eliminar el proveedor.'
+      });
+    } finally {
+      setEliminandoProvId(null);
     }
   };
 
@@ -480,6 +515,7 @@ export function TabProveedoresCotizaciones({
                 const pctInput = id in porcentajesEditados ? porcentajesEditados[id] : '2';
                 const guardandoEste = guardandoProvId === id;
                 const aplicandoAumentoEste = aplicandoAumentoId === id;
+                const eliminandoEste = eliminandoProvId === id;
                 const cantTotal = prov.productos_count ?? 0;
                 const cantUsd = prov.productos_usd_count ?? 0;
 
@@ -671,6 +707,28 @@ export function TabProveedoresCotizaciones({
                             }}
                           >
                             Declarar Pago
+                          </button>
+                        )}
+                        {puedeGestionarProveedores && (
+                          <button
+                            type="button"
+                            disabled={eliminandoEste}
+                            onClick={() => handleEliminarFila(prov)}
+                            title="Eliminar proveedor"
+                            style={{
+                              backgroundColor: 'var(--bg-tarjeta)',
+                              color: 'var(--texto-principal)',
+                              border: '1px solid var(--borde-input)',
+                              padding: '7px 12px',
+                              borderRadius: '7px',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              cursor: eliminandoEste ? 'not-allowed' : 'pointer',
+                              opacity: eliminandoEste ? 0.65 : 1,
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {eliminandoEste ? 'Eliminando...' : 'Eliminar'}
                           </button>
                         )}
                       </div>

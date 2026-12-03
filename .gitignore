@@ -43,6 +43,7 @@ release/
 
 # Documentación y bloqueos locales
 AGENTS.md
+docs/ROADMAP_MEJORAS_Y_ESCALABILIDAD.md
 skills-lock.json
 
 .postman

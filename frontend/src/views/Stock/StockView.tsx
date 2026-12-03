@@ -139,6 +139,14 @@ export function StockView() {
     await recargar();
   };
 
+  const handleEliminarProveedorRapido = async (idProveedor: number) => {
+    await api.proveedores.delete(idProveedor);
+    if (String(filtroProveedor) === String(idProveedor)) {
+      setFiltroProveedor('todos');
+    }
+    await recargar();
+  };
+
   const handleGuardarPagoRapido = async (e: React.FormEvent) => {
     e.preventDefault();
     const montoNum = Math.round(Number(nuevoPago.monto_total) * 100) / 100;
@@ -289,6 +297,7 @@ export function StockView() {
           onGuardarDolarBase={actualizarCotizacionDolar}
           onGuardarDolarProveedor={actualizarCotizacionProveedor}
           onCrearProveedor={handleCrearProveedorRapido}
+          onEliminarProveedor={handleEliminarProveedorRapido}
           onAplicarAumentoDirecto={async (idProv, porcentaje) => {
             const res = await api.productos.aumentoMasivo({
               id_proveedor: idProv,
