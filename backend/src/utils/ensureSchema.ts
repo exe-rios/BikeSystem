@@ -146,4 +146,42 @@ export async function asegurarEsquemaProveedoresYMoneda(): Promise<void> {
       END IF;
     END $$;
   `);
+
+  // Limpieza idempotente: si existe el proveedor duplicado "Lopez" junto a "Lopez Hnos",
+  // reasignar productos/pagos hacia "Lopez Hnos" y eliminar "Lopez".
+  await pool.query(`
+    DO $$
+    DECLARE
+      v_id_lopez INT;
+      v_id_lopez_hnos INT;
+    BEGIN
+      SELECT id_proveedor INTO v_id_lopez
+      FROM Proveedor
+      WHERE LOWER(TRIM(nombre_empresa)) IN ('lopez', 'lópez')
+      LIMIT 1;
+
+      SELECT id_proveedor INTO v_id_lopez_hnos
+      FROM Proveedor
+      WHERE LOWER(TRIM(nombre_empresa)) LIKE 'lopez hnos%'
+         OR LOWER(TRIM(nombre_empresa)) LIKE 'lópez hnos%'
+      ORDER BY id_proveedor ASC
+      LIMIT 1;
+
+      IF v_id_lopez IS NOT NULL AND v_id_lopez_hnos IS NOT NULL AND v_id_lopez <> v_id_lopez_hnos THEN
+        UPDATE Productos
+        SET id_proveedor = v_id_lopez_hnos, updated_at = CURRENT_TIMESTAMP
+        WHERE id_proveedor = v_id_lopez;
+
+        UPDATE Pago_Proveedor
+        SET id_proveedor = v_id_lopez_hnos
+        WHERE id_proveedor = v_id_lopez;
+
+        UPDATE Pago_Proveedor_Pendiente
+        SET id_proveedor = v_id_lopez_hnos, updated_at = CURRENT_TIMESTAMP
+        WHERE id_proveedor = v_id_lopez;
+
+        DELETE FROM Proveedor WHERE id_proveedor = v_id_lopez;
+      END IF;
+    END $$;
+  `);
 }

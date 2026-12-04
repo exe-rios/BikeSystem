@@ -74,6 +74,7 @@
     ],
     "win": {
       "icon": "public/icon.ico",
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "target": [
         {
           "target": "nsis",
